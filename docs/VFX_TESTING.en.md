@@ -52,7 +52,7 @@ A promising first pair justifies a quiet sustained-effect probe and a narrow-edi
 
 ## 2026-10-07 independent hybrid-production test
 
-At skill revision `2e48363`, an agent with no inherited conversation received a new ice-wolf projectile brief and a Three.js WebGL/Effekseer preview requirement. Previous examples, production code and supplemental review instructions were withheld. Results:
+At skill revision `2e48363`, an agent with no inherited conversation received a new ice-wolf projectile brief and a Three.js WebGL/Effekseer preview requirement. Previous examples, production code and supplemental review instructions were withheld. The Effekseer path used in this test was removed from the repository on 2026-12-21. The record is kept for its review and repair findings, and the tooling of that time remains in Git history. Results:
 
 - It created a new reference image and TRELLIS.2 mesh, preserved the Blender-processed source, and combined Three.js ice materials/fracture with Effekseer supporting particles. Dedicated Blender sculpting/refinement was not exercised.
 - From the requested multi-angle captures, the agent independently identified and repaired thin trails, a uniform impact ring and oversized fragments hiding the frost. It rechecked matching events/views, a bright background, occluders, three simultaneous casts and moments immediately before/after contact.
