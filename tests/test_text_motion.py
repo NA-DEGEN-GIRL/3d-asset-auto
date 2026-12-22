@@ -38,7 +38,7 @@ def runtime(tmp_path, monkeypatch):
                         side + "Leg": "Hips", side + "Shin": side + "Leg", side + "Foot": side + "Shin"})
     write_json(out / "manifest.json", {
         "asset_id": "person", "revision": "r-original", "provider": "trellis",
-        "spec": AssetSpec(asset_id="person", image="ref.png").model_dump(),
+        "spec": AssetSpec(asset_id="person", provider="trellis", image="ref.png").model_dump(),
         "files": {name: {"sha256": authoring.sha256(out / name)} for name in ("asset.glb", "source.blend")},
         "inspection": {"triangle_budget": 12000, "animations": {"clips": [{"name": "idle"}]},
                        "rigging": {"weighted_vertices": 8, "unweighted_vertices": 0,

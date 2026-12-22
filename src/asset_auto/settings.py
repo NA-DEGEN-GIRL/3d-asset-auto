@@ -83,6 +83,13 @@ def capabilities(root):
     result["providers"]["trellis"] = (
         result["tools"]["trellis"]["available"] and result["tools"]["blender"]["available"] and not missing
     )
+    from .comfy_bridge import capability as bridge_capability
+
+    result["tools"]["comfy_bridge"] = bridge_capability(root)
+    result["providers"]["local"] = (
+        result["tools"]["comfy_bridge"]["available"] and result["tools"]["blender"]["available"]
+    )
+    result["default_generation_provider"] = "local"
     credential_present = key_configured(root)
     result["providers"]["tripo"] = result["tools"]["blender"]["available"] and credential_present
     result["tripo"] = {
@@ -95,7 +102,9 @@ def capabilities(root):
     }
     result["multiview_generation"] = result["providers"]["tripo"]
     result["provider_features"] = {
-        "trellis": {"multiview": False, "local": True},
+        "local": {"multiview": False, "local": True, "backend": "comfy-bridge",
+                  "engines": ["trellis", "pixal3d"], "default_engine": "trellis", "gateway_checked": False},
+        "trellis": {"multiview": False, "local": True, "backend": "direct trellis.cpp"},
         "tripo": {"multiview": True, "local": False},
     }
     from .kimodo_runtime import capability as motion_available

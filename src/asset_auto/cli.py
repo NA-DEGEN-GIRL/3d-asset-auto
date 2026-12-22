@@ -12,6 +12,7 @@ from .pipeline import (
     generate,
     postprocess,
     postprocess_plan,
+    resume_generation,
     resume_postprocess,
     resume_tripo,
     review,
@@ -34,8 +35,9 @@ def main():
     resource_command.add_argument("argv", nargs=argparse.REMAINDER)
     commands.add_parser("list")
     commands.add_parser("tripo-balance")
-    command = commands.add_parser("tripo-plan")
-    command.add_argument("spec", type=Path)
+    for operation in ("generate-plan", "tripo-plan"):
+        command = commands.add_parser(operation)
+        command.add_argument("spec", type=Path)
     command = commands.add_parser("text-motion-plan")
     command.add_argument("spec", type=Path)
     command = commands.add_parser("compare-animations")
@@ -43,10 +45,11 @@ def main():
     for operation in ("process-plan", "tripo-process-plan"):
         command = commands.add_parser(operation)
         command.add_argument("spec", type=Path)
-    command = commands.add_parser("resume-tripo")
-    command.add_argument("asset_id")
-    command.add_argument("revision")
-    command.add_argument("--async", dest="background", action="store_true")
+    for operation in ("resume-generate", "resume-tripo"):
+        command = commands.add_parser(operation)
+        command.add_argument("asset_id")
+        command.add_argument("revision")
+        command.add_argument("--async", dest="background", action="store_true")
     for operation in ("resume-process", "resume-tripo-process", "prepare-segment", "resume-text-motion", *jobs.AUTHORING_RESUMES):
         command = commands.add_parser(operation)
         command.add_argument("asset_id")
@@ -131,6 +134,10 @@ def main():
             from .tripo import TripoClient
 
             result = TripoClient(root).balance()
+        elif args.command == "generate-plan":
+            from .comfy_bridge import plan as local_plan
+
+            result = local_plan(root, AssetSpec.model_validate(read_json(args.spec)))
         elif args.command == "tripo-plan":
             from .tripo import plan
 
@@ -170,9 +177,11 @@ def main():
 
             payload = {"asset_id": args.asset_id, "revision": args.revision}
             result = jobs.submit(root, args.command, payload) if args.background else prepare_segmentation(root, **payload)
-        elif args.command == "resume-tripo":
+        elif args.command in ("resume-generate", "resume-tripo"):
             if args.background:
-                result = jobs.submit(root, "resume-tripo", {"asset_id": args.asset_id, "revision": args.revision})
+                result = jobs.submit(root, args.command, {"asset_id": args.asset_id, "revision": args.revision})
+            elif args.command == "resume-generate":
+                result = resume_generation(root, args.asset_id, args.revision)
             else:
                 result = resume_tripo(root, args.asset_id, args.revision)
         elif args.command in ("generate", "edit"):

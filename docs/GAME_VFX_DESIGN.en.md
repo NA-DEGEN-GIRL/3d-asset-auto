@@ -19,7 +19,7 @@ The goal is **a separate skill that executes effect requests through verified to
 | Image/video tools | Expression references and usable texture materials; do not assume automatic recovery of 3D physics or game effects from footage |
 | Destination game | Terrain, attachment locations, collision/damage events and playback lifecycle; distinguish visual events from gameplay decisions |
 
-Effects without mesh requirements need no TRELLIS/Tripo installation or calls. New physical models follow the `3d-assets` generation policy; supplied models can be reused. Adding references, materials or supporting particles does not complete requested spatial motion.
+Effects without mesh requirements need no model-generation installation or calls. New physical models follow the `3d-assets` generation policy; supplied models can be reused. Adding references, materials or supporting particles does not complete requested spatial motion.
 
 ## Required foundations
 

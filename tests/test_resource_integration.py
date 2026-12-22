@@ -136,7 +136,8 @@ def test_generation_routes_trellis_then_blender_with_matching_flags_env_and_mani
         return SimpleNamespace(returncode=0)
 
     monkeypatch.setattr(runtime_execution.subprocess, "run", run)
-    result = pipeline.generate(tmp_path, AssetSpec(asset_id="resource-fixture", image="reference.png"))
+    result = pipeline.generate(tmp_path, AssetSpec(
+        asset_id="resource-fixture", provider="trellis", image="reference.png"))
     trellis, blender = launches
     assert [trellis[0][0], blender[0][0]] == ["mock-trellis", "mock-blender"]
     if configured:

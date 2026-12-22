@@ -17,20 +17,22 @@ from asset_auto.web import create_app
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_default_generation_requires_trellis_reference_not_implicit_procedural_fallback():
+def test_default_generation_requires_local_reference_not_implicit_procedural_fallback():
     spec = AssetSpec(asset_id="test-prop", image="reference.png")
-    assert spec.provider == "trellis"
+    assert (spec.provider, spec.engine, spec.detail) == ("local", "trellis", "medium")
     recipe = json.loads((ROOT / "examples/sword.json").read_text())
     recipe.pop("provider")
-    with pytest.raises(ValidationError, match="trellis requires a reference image"):
+    with pytest.raises(ValidationError, match="local requires a reference image"):
         AssetSpec.model_validate(recipe)
     recipe["provider"] = "procedural"
     assert AssetSpec.model_validate(recipe).provider == "procedural"
     recipe["image"] = "reference.png"
-    with pytest.raises(ValidationError, match="Reference images require the trellis provider"):
+    with pytest.raises(ValidationError, match="Reference images require the local or trellis provider"):
         AssetSpec.model_validate(recipe)
-    with pytest.raises(ValidationError, match="Reference images require the trellis provider"):
+    with pytest.raises(ValidationError, match="Reference images require the local or trellis provider"):
         AssetSpec(asset_id="test-import", provider="import", source="mesh.glb", image="reference.png")
+    with pytest.raises(ValidationError, match="trellis requires a reference image"):
+        AssetSpec(asset_id="test-direct", provider="trellis")
 
 
 def test_recipe_and_partial_edit_validation():

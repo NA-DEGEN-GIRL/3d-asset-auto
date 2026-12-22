@@ -52,7 +52,7 @@ def local_source(tmp_path):
     (directory / "source.blend").write_bytes(b"original-local-source")
     manifest = {
         "asset_id": "local-character", "revision": "r-source", "created_at": "2026-09-13T00:00:00Z",
-        "provider": "trellis", "spec": AssetSpec(asset_id="local-character", image="reference.png").model_dump(),
+        "provider": "trellis", "spec": AssetSpec(asset_id="local-character", provider="trellis", image="reference.png").model_dump(),
         "files": {"asset.glb": {"sha256": hashlib.sha256(raw).hexdigest(), "bytes": len(raw)}},
         "inspection": {"triangle_budget": 12000, "dimensions": [1, 1, 2], "parts": [{"name": "body"}]},
     }

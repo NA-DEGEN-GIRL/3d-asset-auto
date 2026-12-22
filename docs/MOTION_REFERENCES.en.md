@@ -22,31 +22,30 @@ Select events that reveal the adopted expression and **compare the reference bes
 
 Record event correspondence between reference and target times. If duration or speed changes, state the intended time mapping and remaining differences; normalized progress alone is insufficient. Compare transitions, speed and rhythm using playback or render sequences that preserve original timing, keeping each interval's actual duration visible even when aligning events. Record achieved expression and observed gaps, then use [repair, regression review and stopping conditions](QUALITY.en.md#repair-and-stopping-conditions).
 
-## Grok Build headless use
+## Video generation
 
-Grok is an optional external reference tool, not a required runtime dependency. Check the chosen executable's version and `grok --help`, then verify that `image_to_video` is actually exposed in that session. Installed skill text does not establish tool or login availability. Work within the connected account's permissions and the authorized task/cost scope without repeatedly reconfirming the same authorized work. Source images are sent to the selected video service; leave authentication with Grok and keep keys out of requests and Git.
+This is the **only place that selects a video tool**, shared by motion references in `3d-assets` and effect references in `game-vfx`. The already registered `llm-router` MCP runs the request; this runtime carries no video-generation code or MCP of its own. It is not a required dependency.
 
-The locally observed skills are named `imagine` and `game-animation-frames`. Reading their advertised `SKILL.md` files worked without a dedicated skill-loading tool. Do not hard-code one computer's skill paths or one CLI version's media arguments for other installations.
+| Order | Tool | When |
+| --- | --- | --- |
+| Default | `llm_muse_video` (Muse Video 2) | Every request that names no tool |
+| Fallback | `llm_grok_video` (Grok Imagine) | Once, when Muse is unavailable or is **confirmed** to have failed without a clip |
+| Named | The tool the user named | Use only that tool; on failure report it instead of switching |
 
-The prompt file should specify:
+- Choose **one unique `idempotencyKey` per request** and record it with the task before calling. A fallback uses a new key.
+- **A timeout, lost connection, `running` or `unknown` is not a failure.** Look up the same key with `llm_video_status`. Requesting again or falling back on an uncertain outcome can pay twice.
+- Confirmed failures that allow the fallback are a missing tool, CLI, login or access, `failed_not_submitted`, or an explicit refusal by the provider. An unsatisfying clip is not a fallback case; decide whether to revise the prompt for another take within the authorized count.
+- Both tools use subscription allowance or paid billing and send the input images to their vendor. Honor no-upload and cost limits. Do not reconfirm the same authorized scope each time.
+- **Set opening, intermediate and closing frames (Muse):** list the frame images in `referenceImages` in order, with roles such as `Opening frame`, `State at about 5 seconds` and `Last frame`. Put the times and the motion between them in the prompt too: `Open directly on @Image1 … reaching the state in @Image2 around 5 seconds … ending on @Image3`. This follows [Meta's prompting guide](https://dev.meta.ai/docs/skills/muse-video-2-guide.md), which treats states and times as guidance, not exact constraints. Keep aspect ratio, camera and background consistent across the images, then check the frames at those moments and look for an unwanted cut into the ending.
+- The Grok tool has dedicated `firstFramePath`, `lastFramePath` and `keyframes` inputs. That alone does not select Grok. If a Muse result misses a required frame, propose it to the user as an alternative. Their accuracy has not been compared here.
+- Pass images as **absolute paths on the machine running the MCP server**, each with a role. In prompts Muse counts from `@Image1` and Grok from `<IMAGE_0>`; rewrite the tags when the tool changes. Check the current tool schema for durations and shapes.
+- For motion studies ask for a fixed camera, a readable background and one continuous shot.
 
-- The inspected source image's absolute path, one motion's targets/observation conditions and a duration the actual tool supports.
-- One `image_to_video` submission and its result. Preserve identifiers and do not resubmit on failure or an unknown outcome.
-- No other generation services, unrequested variants, installations or setting changes outside the task scope.
-- Report actual returned paths/status. The caller can save metadata; do not make a Grok file-write step necessary for successful media delivery.
-
-After checking the installed CLI's options, adapt this headless example with real absolute paths:
-
-```sh
-grok --help
-grok --cwd "/absolute/runtime/.work/motion-reference" --prompt-file "/absolute/runtime/.work/motion-reference/request.md" --output-format streaming-json --tools read_file,image_to_video --allow read_file --allow image_to_video --permission-mode dontAsk --no-subagents --max-turns 4 > "/absolute/runtime/.work/motion-reference/events.jsonl"
-```
-
-`max-turns` bounds the conversation, not video-call count or spending. Check the requested scope against actual events. When headless exposes the capability, an interactive session or new MCP server is unnecessary. Consider a separate adapter only for a demonstrated capability gap or shared client interface need. This command invokes Grok CLI; it is not a new `asset_auto` provider or MCP method.
+If the session has no `llm-router`, say so and continue with existing material, or check whether an installed CLI exposes a video tool and apply the same rules. Do not install or register an MCP server unasked.
 
 ## Preserve outputs and inspect frames
 
-Distinguish session completion from media-tool completion. Inspect the actual `image_to_video` call, completion and returned path in `streaming-json`. **Do not regenerate a completed video because a later metadata write failed.** Verify that the returned file exists and decodes, then copy it into local work with its SHA256, source image/prompt and session/job identifiers. Reconcile unknown submissions before retrying.
+`ok: true` from `llm_video_status` only means the lookup worked. Use a clip only when `success: true` and `status: "completed"` accompany a `videoPath`. The router deletes files after its retention period, so **copy the clip into local work**, verify that it decodes, and keep its SHA256, source image/prompt, the tool used, `nonce` and `idempotencyKey`. Do not regenerate a completed video because a later metadata write failed.
 
 When available, FFprobe/FFmpeg can read actual duration, frame rate and timestamps and extract review frames. These examples read an existing video; prepare the output directory first.
 
@@ -60,6 +59,8 @@ Map PNG order to source timestamps. Inspect original neighboring frames around c
 Record accepted/rejected intervals and reasons, source-to-target time mapping, actual edit scope and unknowns. After clip edits/additions, use [preservation comparison](BLENDER.en.md#editing-one-clip-and-comparing-preservation). When re-export changes other data, consider merging only compatible new clips into the original base model. Videos, frames, raw logs and character files stay local by default.
 
 ## Recorded scope
+
+On 2026-12-21 `llm_muse_video` completed requests with a reference image on this repository's Windows host in about 80–120 seconds each. The one inspected clip was 960×720 at 24 FPS for 4 seconds. Two clips told to use the image as the starting view opened on nearly the same pose and framing; one whose prompt described a new backdrop changed the background and shadow. This does not verify content quality or the Grok fallback.
 
 On 2026-09-15, Windows Grok Build 1.0.30 completed one headless `image_to_video` call using an actual character render for an archery reference. The request was six seconds; the result was 24 FPS, 145 frames and approximately 6.04 seconds. These observations are not output guarantees for every version.
 

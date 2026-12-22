@@ -9,7 +9,9 @@ Read [resource policy](../../../../docs/RESOURCES.en.md) for private host settin
 ```text
 doctor
 resources --runtime trellis|kimodo|local_rig|local_parts|blender
+generate-plan <spec.json>
 generate <spec.json> [--async]
+resume-generate <asset_id> <revision> [--async]
 process-plan <request.json>
 process <request.json> [--async]
 prepare-segment <asset_id> <revision> [--async]
@@ -39,7 +41,7 @@ serve --port 8765
 mcp
 ```
 
-`generate` and `edit` produce GLB/source, numeric inspection and local PNG renders. They do not run Godot, launch a server, build a web app or require browser inspection. Use the host image-inspection tool to review PNGs. New generation defaults to `trellis` and requires a reference image. Explicitly user-selected `tripo` accepts single-image or named multiview input; procedural creation also requires user authorization. Read the [Tripo guide](../../../../docs/TRIPO.md) before any paid submission.
+`generate` and `edit` produce GLB/source, numeric inspection and local PNG renders. They do not run Godot, launch a server, build a web app or require browser inspection. Use the host image-inspection tool to review PNGs. New generation defaults to `local` (comfy-bridge, engine `trellis` or `pixal3d`) and requires a reference image; see [generation choices](generation.md). `generate-plan` is offline. `resume-generate` continues an incomplete local or Tripo generation from its recorded job and never submits a new one. MCP equivalents are `generate_plan` and `resume_asset_generation`. Explicitly user-selected `tripo` accepts single-image or named multiview input; procedural creation also requires user authorization. Read the [Tripo guide](../../../../docs/TRIPO.md) before any paid submission.
 
 `tripo-plan` is local and makes no API calls. `tripo-balance` queries the account without submitting generation. `resume-tripo` continues an incomplete revision with a known remote task; it does not create another paid task. A completed revision remains immutable, and an unknown submission outcome must be reconciled rather than blindly resubmitted.
 
@@ -72,6 +74,7 @@ Each completed revision lives in `<runtime-root>/.assets/<asset_id>/<revision>/`
 - `godot.json`: real Godot import/instantiation/material/convex-collision check, when run.
 - `three.json`: browser-reported GLTFLoader + WebGL draw check, when viewed.
 - Worker requests/logs, copied input references and raw generated GLB for inference providers.
+- `comfy-bridge.json`: local generation request ID, state, requested and applied options; `bridge/<id>/` holds the verified download with its private `receipt.json`. The manifest summarizes them as `local_generation`.
 - `tripo.json`: Tripo task ID, status and provenance for paid cloud generation, including an interrupted/incomplete revision.
 - `processing.json`: exact parent request and source hash. Completed manifest retains original generation provenance and adds `local_processing` or `remote_processing`.
 - `local-process.json`, `local-rig.json`, `local-parts.json`, `local-motion.json`: applicable local backend/checkpoint and quality records. Local motion includes dense grounding checks; GeoSAM2 keeps source/context bindings and unclassified faces.
@@ -84,4 +87,4 @@ Each completed revision lives in `<runtime-root>/.assets/<asset_id>/<revision>/`
 
 An incomplete revision has no manifest and is excluded from the library. Jobs retain success/failure and results under `.assets/jobs/`. Inspect failure logs before retrying; a failure never replaces the previous completed revision. For Tripo, preserve the task record and use known-task resume to avoid another charge.
 
-The runtime configuration is optional, local, and ignored by Git: `asset-system.local.json` with `blender`, `trellis`, `godot`, `models` path overrides. Environment overrides: `ASSET_AUTO_ROOT`, `ASSET_AUTO_BLENDER`, `ASSET_AUTO_TRELLIS`, `ASSET_AUTO_GODOT`, `ASSET_AUTO_MODELS`. Relative tool/model paths resolve against the runtime root.
+The runtime configuration is optional, local, and ignored by Git: `asset-system.local.json` with `blender`, `comfy_bridge`, `trellis`, `godot`, `models` path overrides. Environment overrides: `ASSET_AUTO_ROOT`, `ASSET_AUTO_BLENDER`, `ASSET_AUTO_COMFY_BRIDGE`, `ASSET_AUTO_TRELLIS`, `ASSET_AUTO_GODOT`, `ASSET_AUTO_MODELS`. Without an override `comfy-bridge` is found on PATH; its own gateway settings stay in its private configuration. Relative tool/model paths resolve against the runtime root.

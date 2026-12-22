@@ -18,7 +18,15 @@ from .models import (
     MergeAnimationsRequest,
     PostprocessRequest,
 )
-from .pipeline import edit_asset, generate, postprocess, resume_postprocess, resume_tripo, validate_godot
+from .pipeline import (
+    edit_asset,
+    generate,
+    postprocess,
+    resume_generation,
+    resume_postprocess,
+    resume_tripo,
+    validate_godot,
+)
 from .store import Store, child, now, read_json, write_json
 
 AUTHORING_MODELS = {"blender-edit": BlenderEditRequest, "merge-animations": MergeAnimationsRequest}
@@ -75,6 +83,10 @@ def submit(root, operation, payload):
         directory = child(root / ".assets", payload["asset_id"], payload["revision"])
         if read_json(directory / "generation.json").get("provider") != "tripo":
             raise ValueError("Only an existing Tripo generation can be resumed")
+    elif operation == "resume-generate":
+        directory = child(root / ".assets", payload["asset_id"], payload["revision"])
+        if read_json(directory / "generation.json").get("provider") not in ("local", "tripo"):
+            raise ValueError("Only an existing local or Tripo generation can be resumed")
     elif operation != "godot":
         raise ValueError("Unsupported operation")
     job_id = uuid.uuid4().hex
@@ -197,6 +209,8 @@ def run(root: Path, job_id):
             result = prepare_segmentation(root, **record["payload"])
         elif record["operation"] == "resume-tripo":
             result = resume_tripo(root, **record["payload"])
+        elif record["operation"] == "resume-generate":
+            result = resume_generation(root, **record["payload"])
         elif record["operation"] == "godot":
             result = validate_godot(root, **record["payload"])
         else:

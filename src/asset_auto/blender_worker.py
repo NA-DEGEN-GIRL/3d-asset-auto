@@ -192,7 +192,7 @@ def optimize(budget):
     objects = meshes()
     total = sum(triangle_count(o) for o in objects)
     if total <= budget:
-        return
+        return None
     # Apply a margin because topology constraints can prevent exact target counts.
     ratio = budget / total * 0.95
     for obj in objects:
@@ -200,6 +200,7 @@ def optimize(budget):
         modifier = obj.modifiers.new("budget_decimate", "DECIMATE")
         modifier.ratio = ratio
         bpy.ops.object.modifier_apply(modifier=modifier.name)
+    return total
 
 
 def inspect(budget):
@@ -397,13 +398,22 @@ def main():
         )
         for change in request["changes"]
     )
+    source_triangles = None
     if not rename_only and not request.get("preserve_geometry"):
-        optimize(request["triangle_budget"])
+        source_triangles = optimize(request["triangle_budget"])
     bpy.context.view_layer.update()
     if not request.get("changes") and not request.get("preserve_geometry"):
         # Simplification can move the extreme vertices. Reapply the requested final size and ground pivot.
         normalize(request.get("target_height"))
     report = inspect(request["triangle_budget"])
+    if source_triangles:
+        kept = report["triangles"] / source_triangles
+        report["simplification"] = {"source_triangles": source_triangles, "kept_fraction": round(kept, 4)}
+        if kept < 0.15:
+            # Collapse decimation is not retopology; generated meshes can tear or lose thin parts here.
+            report["warnings"].append(
+                f"Simplified to {kept:.0%} of {source_triangles} source triangles; inspect renders for torn or "
+                "collapsed surfaces and raise triangle_budget if they appear")
     if request.get("preserve_geometry"):
         report["geometry_processing"] = "preserved; no decimation or placement normalization"
     (out / "inspection.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

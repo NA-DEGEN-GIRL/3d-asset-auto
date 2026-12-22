@@ -41,8 +41,24 @@ def build_server(root):
 
     @server.tool()
     def generate_asset(spec: dict) -> dict:
-        """Submit a validated spec. Default TRELLIS; explicit Tripo uses a 100-credit estimate guard by default."""
+        """Submit a validated spec. Default local generation through comfy-bridge (engine trellis or pixal3d).
+
+        Explicit Tripo uses a 100-credit estimate guard by default.
+        """
         return jobs.submit(root, "generate", spec)
+
+    @server.tool()
+    def generate_plan(spec: dict) -> dict:
+        """Read-only local generation plan: engine, task and options. No submission or gateway contact."""
+        from .comfy_bridge import plan
+        from .models import AssetSpec
+
+        return plan(root, AssetSpec.model_validate(spec))
+
+    @server.tool()
+    def resume_asset_generation(asset_id: str, revision: str) -> dict:
+        """Continue an incomplete generation from its recorded job ID without submitting a new one."""
+        return jobs.submit(root, "resume-generate", {"asset_id": asset_id, "revision": revision})
 
     @server.tool()
     def tripo_plan(spec: dict) -> dict:
@@ -149,7 +165,7 @@ def build_server(root):
             result["result"] = {
                 key: asset[key] for key in (
                     "asset_id", "revision", "parent", "state", "asset_type", "inspection",
-                    "remote_generation", "remote_processing", "local_processing", "provenance",
+                    "local_generation", "remote_generation", "remote_processing", "local_processing", "provenance",
                     "animation_previews", "part_previews",
                 ) if key in asset
             }

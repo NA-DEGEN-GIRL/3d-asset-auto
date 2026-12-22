@@ -2,25 +2,25 @@
 
 For optional usage/quality contracts, `AssessmentRequest` accepts exact `asset_id`/`revision`, `usage` (purpose, assumptions, generic feature representations and named clip policies/rules/events), selected `clips`, sample/render budgets and `render`. See [QUALITY.md](../../../../docs/QUALITY.md) for tested examples and units. These are assessment fields, not generation or paid processing flags. Omitted usage loads existing GLB-bound intent; omitted clip selection assesses declared clips only. No schema implies automatic contact, semantic or visual approval.
 
-New generation defaults to `provider: "trellis"`. A reference image is required, even when provider is omitted. Image-to-3D uses TRELLIS or explicitly user-selected `tripo`, not a Blender primitive reconstruction of the image. An `image` field with `procedural` or `import` is rejected. Procedural generation is an explicitly user-authorized alternative; supplied existing meshes can be imported without new inference.
+New generation defaults to `provider: "local"`, which runs on the operator's own machines through comfy-bridge. A reference image is required, even when provider is omitted. Image-to-3D uses local generation or explicitly user-selected `tripo`, not a Blender primitive reconstruction of the image. An `image` field with `procedural` or `import` is rejected. Procedural generation is an explicitly user-authorized alternative; supplied existing meshes can be imported without new inference. Read [generation choices](generation.md) for selection, detail levels and recovery.
 
 Generation example (image path must exist; prompt is provenance, not a text-to-image command):
 
 ```json
 {
   "asset_id": "oak-chest-ai",
-  "provider": "trellis",
   "prompt": "Small oak chest for the game's inventory scene",
   "image": "/absolute/path/reference.png",
-  "triangle_budget": 12000,
+  "engine": "trellis",
+  "detail": "medium",
   "target_height": 0.75,
-  "resolution": 512,
-  "atlas": 1024,
   "seed": 42
 }
 ```
 
-IDs: lowercase letters, digits and hyphens, starting with a letter, at most 64 characters. TRELLIS resolution is 512 or 1024; atlas is 512, 1024 or 2048. TRELLIS currently runs one CLI inference per job; the resident server is not used.
+IDs: lowercase letters, digits and hyphens, starting with a letter, at most 64 characters. `engine` is `trellis` (default) or `pixal3d` and applies only to `provider: "local"`. `detail` is `low`, `medium` (default), `high` or `max`. For `provider: "local"` it is forwarded to comfy-bridge, which resolves the triangle target; an explicit `triangle_budget` is forwarded as an exact target instead and stays a strict ceiling. For other providers an unset `triangle_budget` becomes 12000, 40000, 120000 or 300000. Optional `resolution` (512, 1024, 1536) and `atlas` (512, 1024, 2048, 4096) override the bridge's TRELLIS.2 defaults; leave them unset unless the user asks. Pixal3D accepts neither an atlas nor a resolution other than 1024.
+
+`provider: "trellis"` selects the direct trellis.cpp runtime for a host without a gateway: resolution 512 (default) or 1024, atlas 512, 1024 (default) or 2048, one CLI inference per job. It takes no `engine`.
 
 For explicitly requested Tripo, use `provider: "tripo"` with either `image` or `views: {front, left?, back?, right?}`. Multiview requires front and at least one other view. The optional `tripo` object defaults to `{"model": "v3.1-20260211", "max_credits": 100}`; that is the currently supported model. `max_credits` accepts integers in 1–100000 when a user supplies a different limit. Standard generation is estimated at 30 credits; the default guard is not a retry budget. Do not ask the user to fill it for a standard requested generation. Input files are local PNG/JPEG; API keys never belong in specs. See the [Tripo guide](../../../../docs/TRIPO.md) for complete examples, supported output settings and the estimate guard's limits. No automatic provider or multiview fallback is permitted.
 

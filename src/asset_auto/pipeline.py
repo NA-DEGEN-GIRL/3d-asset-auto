@@ -143,6 +143,14 @@ def finalize(root, spec, revision, out, parent=None, edits=None, processing=None
                 )
                 if key in remote
             }
+    if spec.provider == "local":
+        from .comfy_bridge import CHECKPOINT, provenance
+
+        if parent:
+            original = read_json(Store(root).revision(spec.asset_id, parent) / "manifest.json")
+            manifest["local_generation"] = original.get("local_generation")
+        elif (out / CHECKPOINT).exists():
+            manifest["local_generation"] = provenance(read_json(out / CHECKPOINT))
     if processing is not None:
         manifest["local_processing" if processing.get("provider") == "local" else "remote_processing"] = processing
     elif parent:
@@ -169,6 +177,14 @@ def generate(root: Path, spec: AssetSpec, *, on_revision=None):
             on_revision({"asset_id": spec.asset_id, "revision": revision, "operation": "resume-tripo"})
         try:
             return finish_tripo(root, spec, revision, out)
+        except Exception as error:
+            raise RuntimeError(f"{error} (asset_id={spec.asset_id}, revision={revision})") from error
+    if spec.provider == "local":
+        write_json(out / "generation.json", {"provider": "local", "spec": spec.model_dump(), "started_at": now()})
+        if on_revision is not None:
+            on_revision({"asset_id": spec.asset_id, "revision": revision, "operation": "resume-generate"})
+        try:
+            return finish_local(root, spec, revision, out)
         except Exception as error:
             raise RuntimeError(f"{error} (asset_id={spec.asset_id}, revision={revision})") from error
     request = {
@@ -243,6 +259,41 @@ def finish_tripo(root, spec, revision, out, *, resume=False):
             out,
         )
         return finalize(root, spec, revision, out)
+
+
+def finish_local(root, spec, revision, out, *, resume=False):
+    from .comfy_bridge import delivery_budget
+    from .comfy_bridge import generate as bridge_generate
+
+    with FileLock(out / "generation.lock", timeout=0):
+        if (out / "manifest.json").exists():
+            return read_json(out / "manifest.json")
+        # Check Blender availability before occupying the gateway.
+        executable(root, "blender")
+        record = bridge_generate(root, spec, out, resume=resume)
+        raw = out / "generated.glb"
+        validate_glb(raw)
+        blender(
+            root,
+            {"operation": "import", "source": str(raw), "output": str(out),
+             "triangle_budget": delivery_budget(spec, record), "target_height": spec.target_height},
+            out,
+        )
+        return finalize(root, spec, revision, out)
+
+
+def resume_generation(root, asset_id, revision):
+    """Continue an incomplete generation from its recorded job; never submits a new one."""
+    out = child(root / ".assets", asset_id, revision)
+    generation = read_json(out / "generation.json")
+    if generation.get("provider") == "tripo":
+        return resume_tripo(root, asset_id, revision)
+    if generation.get("provider") != "local":
+        raise ValueError("Only an existing local or Tripo generation can be resumed")
+    spec = AssetSpec.model_validate(generation["spec"])
+    if spec.asset_id != asset_id or spec.provider != "local":
+        raise ValueError("Stored generation request does not match this revision")
+    return finish_local(root, spec, revision, out, resume=True)
 
 
 def resume_tripo(root, asset_id, revision):
@@ -431,7 +482,7 @@ def edit_asset(root: Path, change: EditRequest):
         "operation": "edit",
         "source": str(source / "source.blend"),
         "output": str(out),
-        "triangle_budget": spec.triangle_budget,
+        "triangle_budget": spec.triangle_budget or parent["inspection"]["triangle_budget"],
         "changes": [c.model_dump() for c in change.changes],
         "part_previews": bool(parent.get("inspection", {}).get("segmentation") or parent.get("part_previews")),
     }

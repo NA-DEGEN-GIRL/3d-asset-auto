@@ -111,9 +111,9 @@ class FakeOpener:
         return io.BytesIO(self.contents)
 
 
-def test_tripo_is_explicit_and_trellis_remains_default():
+def test_tripo_is_explicit_and_local_remains_default():
     local = AssetSpec(asset_id="local-prop", image="front.png")
-    assert local.provider == "trellis" and local.tripo is None
+    assert local.provider == "local" and local.engine == "trellis" and local.tripo is None
     with pytest.raises(ValidationError, match="explicit provider: tripo"):
         AssetSpec(asset_id="local-prop", image="front.png", tripo={"max_credits": 30})
     with pytest.raises(ValidationError, match="explicit provider: tripo"):

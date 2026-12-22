@@ -29,7 +29,7 @@ For selected humanoid work, first consider [reference review → rig checks → 
 | Explicitly select local learned human motion | [Kimodo](docs/KIMODO.en.md) |
 | Protect shared GPUs and set CPU budgets | [Resource policy](docs/RESOURCES.en.md) — private operator settings and actual worker enforcement |
 | Define functional criteria and review each motion | [Quality](docs/QUALITY.en.md) |
-| Plan image/video references for difficult or creative motion | [Motion references](docs/MOTION_REFERENCES.en.md): initial design, optional Grok headless, frame review and Blender application |
+| Plan image/video references for difficult or creative motion | [Motion references](docs/MOTION_REFERENCES.en.md): initial design, video generation (Muse default, Grok fallback), frame review and Blender application |
 | Author and review game effects | [game-vfx skill](.agents/skills/game-vfx/SKILL.md), [design and execution](docs/GAME_VFX_DESIGN.en.md), [VFX authoring and experiments](docs/VFX.en.md): choose authoring and playback for the destination project |
 | Evaluate the VFX skill in a fresh LLM session | [Independent-session testing](docs/VFX_TESTING.en.md): real requests, per-effect results and failure evidence |
 | Maintain the repository | [Agent instructions](AGENTS.md) |
@@ -46,7 +46,7 @@ To delegate installation, provide the repository URL and ask:
 
 | Capability | Current scope |
 | --- | --- |
-| Default image-to-3D | TRELLIS.2 through trellis.cpp; one reference image and an NVIDIA GPU |
+| Default image-to-3D | TRELLIS.2 (default) or Pixal3D from one reference image, submitted through comfy-bridge to your own Comfy3D gateway; a host without a gateway runs trellis.cpp directly with `provider: "trellis"` (NVIDIA GPU) |
 | Explicit Tripo generation | One image or 2–4 named views including the front; paid standard PBR generation |
 | Procedural modeling | Explicitly requested blockouts or dimension-based assemblies |
 | Import | GLB/Blend; `character` preserves rigs/clips, `animated` preserves unrigged object/morph clips |
@@ -75,7 +75,7 @@ The fire example is not fluid simulation, and the ice uses precomputed movement 
 
 For several motions, complete **references → authoring → multiview/playback review → repair and recheck for each clip**, then deliver them together. Repeated or side-swapped generated poses need diagnosis; use existing motion or video when images cannot resolve sequencing. Do not compress the entire requested set into one or two overview sheets. See [per-clip completion](docs/QUALITY.en.md#complete-each-requested-clip).
 
-For difficult or creative motion, plan image and temporal references during initial design. Available tools such as Grok Imagine can animate a reference image, informing selected poses/timing in Blender after the reference's structure and contacts are inspected. Automatic video-to-3D motion extraction is not provided. Grok/FFmpeg are optional reference tools and are not added to the default installation.
+For difficult or creative motion, plan image and temporal references during initial design. Muse Video (default) or Grok Imagine can animate a reference image, informing selected poses/timing in Blender after the reference's structure and contacts are inspected. Automatic video-to-3D motion extraction is not provided. Video tools and FFmpeg are optional reference tools and are not added to the default installation.
 
 After a scoped clip edit, [compare preservation](docs/BLENDER.en.md#editing-one-clip-and-comparing-preservation). A data change calls for diagnosis: the tool does not replace pose/timing comparison of resampled motion or visual review.
 

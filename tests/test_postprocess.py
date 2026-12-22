@@ -66,7 +66,7 @@ def source_asset(tmp_path):
     manifest = {
         "asset_id": "test-character", "revision": revision,
         "created_at": "2026-09-12T00:00:00Z", "provider": "trellis",
-        "spec": AssetSpec(asset_id="test-character", image="reference.png").model_dump(),
+        "spec": AssetSpec(asset_id="test-character", provider="trellis", image="reference.png").model_dump(),
         "files": {"asset.glb": {"sha256": digest, "bytes": len(glb_bytes())}},
         "inspection": {"triangle_budget": 12000, "dimensions": [1, 1, 2], "parts": [{"name": "body"}]},
     }

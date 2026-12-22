@@ -10,20 +10,21 @@ Generate props, buildings and characters or edit existing models, with rigging, 
 
 | Goal | Model or tool | Selection and role |
 | --- | --- | --- |
-| Generate a new 3D model | **TRELLIS.2** | Default. Generates a mesh from a single reference image on a local GPU. |
+| Generate a new 3D model | **TRELLIS.2** or **Pixal3D** | Local generation on your own machines through comfy-bridge, from a single reference image. TRELLIS.2 is the default; say “with Pixal3D” to choose the other. |
 | Paid 3D generation or multiview input | **Tripo / Tripo3D API** | Selected **only when you say “use Tripo.”** Requires configured credentials and credits. |
 | Draft a rig | **SkinTokens** | Install when a deforming mesh needs bones and skin weights. Existing rigs or Blender authoring are also valid choices. |
 | Generate human motion | **Kimodo-SOMA-RP-v1.1** | Selected **only when you say “use Kimodo.”** Generates local text-conditioned motion for an already rigged humanoid, followed by Blender refinement. |
 | Edit geometry, materials, rigs or motion | **Blender** | Default local editor. Supports custom motion, clip edits/merging and task-appropriate `idle`, `walk`, `run` presets. |
 | Separate semantic parts | **GeoSAM2** | Install when needed. The agent supplies names and points from inspected renders and reviews the separated result. |
-| Prepare shape or motion references | Available **ImageGen**, optional **Grok Imagine video**, etc. | Images inform shape/poses; video informs sequence/timing. Generated video is not automatically converted to 3D motion. |
+| Prepare shape or motion references | Available **ImageGen**, optional **video generation** (Muse Video by default, Grok Imagine as fallback) | Images inform shape/poses; video informs sequence/timing. Name a tool to choose it. Generated video is not automatically converted to 3D motion. |
 | Validate a project or preview on the web | **Godot / Three.js** | Use for relevant destination-project checks or requested web previews. Neither is required on every job. |
 
 These are **supported capabilities**, not a claim that everything is installed or inference-tested on your host. Ask `Check which tools are available in this environment` for a read-only distinction between installation and verified execution.
 
 ## Defaults to remember
 
-- New meshes follow **reference image → TRELLIS.2 → Blender → render review**. For text requests, an available image tool prepares the reference first. Blender primitives do not replace inference.
+- New meshes follow **reference image → local generation (TRELLIS.2 or Pixal3D) → Blender → render review**. For text requests, an available image tool prepares the reference first. Blender primitives do not replace inference.
+- Say how detailed the result should be: local generation targets about 6,000 triangles for **“low-poly/lightweight”**, 30,000 by **default**, 120,000 for **“high quality”** and 300,000 for **“maximum”**. A triangle count you state, or your project's budget, takes priority. This sets a triangle count, not hand-modelled low-poly topology, and thin walls or openwork such as buildings can collapse at low counts. Values for Tripo and imports, and the evidence, are in [generation choices](generation.md).
 - **Choose Tripo and Kimodo explicitly and independently.** A Tripo mesh does not select Kimodo or paid Tripo processing automatically. Kimodo does not generate meshes or rig characters.
 - Editing existing models does not require regeneration. Static props stay unrigged; procedural new meshes are used when you request that approach.
 - Default inspection uses local renders. Add **“show it on the web”** when you want an app. Setup, inference and numerical checks are separate from actual quality approval.
@@ -33,6 +34,8 @@ These are **supported capabilities**, not a claim that everything is installed o
 ## Requests you can reuse
 
 > `$3d-assets` Make a stone house for a fantasy village. Inspect renders and deliver a GLB.
+
+> `$3d-assets` Make this potion bottle with Pixal3D, lightweight for a mobile game.
 
 > `$3d-assets` Use Tripo to make a shield from these front and back images.
 

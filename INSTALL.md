@@ -49,7 +49,7 @@ uv run --no-sync python scripts/bootstrap.py
 uv run --no-sync python -m asset_auto.cli doctor
 ```
 
-The installer defaults to `--only core`: Blender, TRELLIS and its models, excluding Godot. Expected: `providers.trellis` is true and `models.missing` is empty. Missing Godot or `web/dist` is normal. `doctor` discovers paths and expected filenames; it does not prove binaries launch or CUDA inference works.
+The installer defaults to `--only core`: Blender, TRELLIS and its models, excluding Godot. Expected: `providers.trellis` is true and `models.missing` is empty. That is the direct trellis.cpp runtime, requested with `provider: "trellis"`. The default `provider: "local"` instead needs the separately installed `comfy-bridge` CLI configured for your own Comfy3D gateway (`providers.local` true; `doctor` does not contact the gateway); with it, the TRELLIS bundle and weights are not required on this machine. Missing Godot or `web/dist` is normal. `doctor` discovers paths and expected filenames; it does not prove binaries launch or CUDA inference works.
 
 Run a real reference-image generation using [QUICKSTART.en.md](QUICKSTART.en.md). Inspect numeric results and open the local PNG renders with the agent's image-inspection tool. Deliver the GLB/source and observations. This completes the normal asset workflow without an engine, browser or web server.
 

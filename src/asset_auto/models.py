@@ -60,28 +60,55 @@ class TripoOptions(StrictModel):
     max_credits: int = Field(100, gt=0, le=100000)
 
 
+# Triangle ceilings for sources that Blender has to reduce after the fact (Tripo,
+# import, direct trellis.cpp). comfy-bridge owns the targets for provider: local and
+# reaches them before UV mapping, so its levels can go lower without tearing.
+DETAIL_TRIANGLE_BUDGETS = {"low": 12000, "medium": 40000, "high": 120000, "max": 300000}
+
+
 class AssetSpec(StrictModel):
     asset_id: AssetId
     prompt: str = ""
-    provider: Literal["procedural", "trellis", "tripo", "import"] = "trellis"
+    # "local" generates on the operator's own machines through comfy-bridge.
+    # "trellis" is the direct trellis.cpp runtime for hosts without a gateway.
+    provider: Literal["procedural", "local", "trellis", "tripo", "import"] = "local"
+    engine: Literal["trellis", "pixal3d"] | None = None
+    detail: Literal["low", "medium", "high", "max"] = "medium"
     recipe: Recipe | None = None
     image: str | None = None
     views: dict[Literal["front", "left", "back", "right"], str] | None = None
     tripo: TripoOptions | None = None
     source: str | None = None
     asset_kind: Literal["static", "character", "animated"] = "static"
-    triangle_budget: int = Field(12000, ge=12, le=1000000)
+    triangle_budget: int | None = Field(None, ge=12, le=1000000)
     target_height: float | None = Field(None, gt=0, le=10000)
     seed: int = Field(42, ge=0, le=2147483647)
-    resolution: Literal[512, 1024] = 512
-    atlas: Literal[512, 1024, 2048] = 1024
+    resolution: Literal[512, 1024, 1536] | None = None
+    atlas: Literal[512, 1024, 2048, 4096] | None = None
 
     @model_validator(mode="after")
     def required_input(self):
-        if self.image and self.provider not in ("trellis", "tripo"):
-            raise ValueError("Reference images require the trellis provider or explicit tripo provider")
+        # Unset for local: the bridge resolves detail to a triangle target and reports it.
+        if self.triangle_budget is None and self.provider != "local":
+            self.triangle_budget = DETAIL_TRIANGLE_BUDGETS[self.detail]
+        if self.image and self.provider not in ("local", "trellis", "tripo"):
+            raise ValueError("Reference images require the local or trellis provider, or explicit tripo provider")
         if (self.views is not None or self.tripo is not None) and self.provider != "tripo":
             raise ValueError("Tripo options and multi-view inputs require explicit provider: tripo")
+        if self.engine is not None and self.provider != "local":
+            raise ValueError("engine selects the local generation model and requires provider: local")
+        if self.provider == "local":
+            if not self.image:
+                raise ValueError("local requires a reference image")
+            self.engine = self.engine or "trellis"
+            # Unset generation options stay unset: the bridge owns its engine defaults.
+            if self.engine == "pixal3d" and (self.atlas is not None or self.resolution not in (None, 1024)):
+                raise ValueError("pixal3d runs at resolution 1024 and has no atlas option; omit both")
+        if self.provider == "trellis":
+            self.resolution = self.resolution or 512
+            self.atlas = self.atlas or 1024
+            if self.resolution == 1536 or self.atlas == 4096:
+                raise ValueError("Direct trellis.cpp supports resolution 512/1024 and atlas up to 2048")
         if self.provider == "tripo":
             if self.tripo is None:
                 self.tripo = TripoOptions()
