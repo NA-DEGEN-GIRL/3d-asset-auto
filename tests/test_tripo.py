@@ -116,8 +116,8 @@ def test_tripo_is_explicit_and_local_remains_default():
     assert local.provider == "local" and local.engine == "trellis" and local.tripo is None
     with pytest.raises(ValidationError, match="explicit provider: tripo"):
         AssetSpec(asset_id="local-prop", image="front.png", tripo={"max_credits": 30})
-    with pytest.raises(ValidationError, match="explicit provider: tripo"):
-        AssetSpec(asset_id="local-prop", views={"front": "front.png", "back": "back.png"})
+    views = AssetSpec(asset_id="local-prop", views={"front": "front.png", "back": "back.png"})
+    assert views.provider == "local" and views.engine == "trellis" and views.tripo is None
 
 
 @pytest.mark.parametrize("options", [{}, {"tripo": None}, {"tripo": {}}, {"tripo": {"model": "v3.1-20260211"}}])

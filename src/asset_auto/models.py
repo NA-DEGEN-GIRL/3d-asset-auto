@@ -100,6 +100,8 @@ class AssetSpec(StrictModel):
     seed: int = Field(42, ge=0, le=2147483647)
     resolution: Literal[512, 1024, 1536] | None = None
     atlas: Literal[512, 1024, 2048, 4096] | None = None
+    # Horizontal camera field of view of the reference, for Pixal3D only. Unset uses the bridge's default.
+    fov: float | None = Field(None, ge=1, le=170)
 
     @model_validator(mode="after")
     def required_input(self):
@@ -108,17 +110,28 @@ class AssetSpec(StrictModel):
             self.triangle_budget = DETAIL_TRIANGLE_BUDGETS[self.detail or "high"]
         if self.image and self.provider not in ("local", "trellis", "tripo"):
             raise ValueError("Reference images require the local or trellis provider, or explicit tripo provider")
-        if (self.views is not None or self.tripo is not None) and self.provider != "tripo":
-            raise ValueError("Tripo options and multi-view inputs require explicit provider: tripo")
+        if self.tripo is not None and self.provider != "tripo":
+            raise ValueError("Tripo options require explicit provider: tripo")
+        if self.views is not None:
+            if self.provider not in ("local", "tripo"):
+                raise ValueError("Multi-view inputs require the local provider, or explicit tripo provider")
+            if self.image:
+                raise ValueError("Supply one image or named views, not both")
+            if "front" not in self.views or len(self.views) < 2 or any(not v.strip() for v in self.views.values()):
+                raise ValueError("views requires front and at least one other nonempty view; use image for a single one")
         if self.engine is not None and self.provider != "local":
             raise ValueError("engine selects the local generation model and requires provider: local")
+        if self.fov is not None and self.engine != "pixal3d":
+            raise ValueError("fov requires engine: pixal3d")
         if self.provider == "local":
-            if not self.image:
-                raise ValueError("local requires a reference image")
+            if not self.image and not self.views:
+                raise ValueError("local requires a reference image or named views")
             self.engine = self.engine or "trellis"
             # Unset generation options stay unset: the bridge owns its engine defaults.
             if self.engine == "pixal3d" and (self.atlas is not None or self.resolution not in (None, 1024)):
                 raise ValueError("pixal3d runs at resolution 1024 and has no atlas option; omit both")
+            if self.views and (self.atlas is not None or self.resolution == 1536):
+                raise ValueError("Multi-view trellis accepts resolution 512 or 1024 and has no atlas option")
         if self.provider == "trellis":
             self.resolution = self.resolution or 512
             self.atlas = self.atlas or 1024
@@ -127,12 +140,8 @@ class AssetSpec(StrictModel):
         if self.provider == "tripo":
             if self.tripo is None:
                 self.tripo = TripoOptions()
-            if bool(self.image) == bool(self.views):
-                raise ValueError("Tripo requires one image or named multi-view inputs, not both")
-            if self.views and (
-                "front" not in self.views or len(self.views) < 2 or any(not v.strip() for v in self.views.values())
-            ):
-                raise ValueError("Tripo multi-view requires front and at least one other nonempty view")
+            if not self.image and not self.views:
+                raise ValueError("Tripo requires one image or named multi-view inputs")
             if self.recipe is not None or self.source is not None:
                 raise ValueError("Tripo requests cannot contain procedural recipes or import sources")
         if self.provider == "procedural" and self.recipe is None:

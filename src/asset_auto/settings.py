@@ -100,9 +100,9 @@ def capabilities(root):
         "model": "v3.1-20260211",
         "default_max_credits": TripoOptions().max_credits,
     }
-    result["multiview_generation"] = result["providers"]["tripo"]
+    result["multiview_generation"] = result["providers"]["local"] or result["providers"]["tripo"]
     result["provider_features"] = {
-        "local": {"multiview": False, "local": True, "backend": "comfy-bridge",
+        "local": {"multiview": True, "local": True, "backend": "comfy-bridge",
                   "engines": ["trellis", "pixal3d"], "default_engine": "trellis", "gateway_checked": False},
         "trellis": {"multiview": False, "local": True, "backend": "direct trellis.cpp"},
         "tripo": {"multiview": True, "local": False},

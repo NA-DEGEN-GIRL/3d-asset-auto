@@ -10,8 +10,8 @@ Generate props, buildings and characters or edit existing models, with rigging, 
 
 | Goal | Model or tool | Selection and role |
 | --- | --- | --- |
-| Generate a new 3D model | **TRELLIS.2** or **Pixal3D** | Local generation on your own machines through comfy-bridge, from a single reference image. TRELLIS.2 is the default; say “with Pixal3D” to choose the other. |
-| Paid 3D generation or multiview input | **Tripo / Tripo3D API** | Selected **only when you say “use Tripo.”** Requires configured credentials and credits. |
+| Generate a new 3D model | **TRELLIS.2** or **Pixal3D** | Local generation on your own machines through comfy-bridge, from one reference image or 2–4 directions including the front. Unless you say otherwise it runs TRELLIS.2 with the bridge's defaults; say “with Pixal3D” to choose the other. |
+| Paid 3D generation | **Tripo / Tripo3D API** | Selected **only when you say “use Tripo.”** Requires configured credentials and credits. |
 | Draft a rig | **SkinTokens** | Install when a deforming mesh needs bones and skin weights. Existing rigs or Blender authoring are also valid choices. |
 | Generate human motion | **Kimodo-SOMA-RP-v1.1** | Selected **only when you say “use Kimodo.”** Generates local text-conditioned motion for an already rigged humanoid, followed by Blender refinement. |
 | Edit geometry, materials, rigs or motion | **Blender** | Default local editor. Supports custom motion, clip edits/merging and task-appropriate `idle`, `walk`, `run` presets. |
@@ -25,6 +25,8 @@ These are **supported capabilities**, not a claim that everything is installed o
 
 - New meshes follow **reference image → local generation (TRELLIS.2 or Pixal3D) → Blender → render review**. For text requests, an available image tool prepares the reference first. Blender primitives do not replace inference.
 - Say how detailed the result should be: **“preview”**, **“low-poly/lightweight”**, **“high quality”** or **“full source density”** selects a matching level, and saying nothing uses the local generator's default. A triangle count you state, or your project's budget, takes priority. This sets a triangle count, not hand-modelled low-poly topology, and thin walls or openwork such as buildings can collapse at low counts. Triangle counts per level, and the evidence, are in [generation choices](generation.md).
+- When a character's face or small patterns on gear matter, the texture is made at **2048** instead of the default 1024. Saying it is a character is enough, and the triangle count stays the same. If a face is smeared but the overall shape is right, raise the texture size before the triangle count.
+- Prepare several directions as **one image per direction**, with the same pose, scale and framing. Images need not be square: keep their original aspect ratio. Margins are added automatically, so do not add your own. The front is required, and front and back alone are enough. Cut a turnaround sheet into separate images first. Rules per engine are in [generation choices](generation.md#give-it-one-image-or-named-views).
 - **Choose Tripo and Kimodo explicitly and independently.** A Tripo mesh does not select Kimodo or paid Tripo processing automatically. Kimodo does not generate meshes or rig characters.
 - Editing existing models does not require regeneration. Static props stay unrigged; procedural new meshes are used when you request that approach.
 - Default inspection uses local renders. Add **“show it on the web”** when you want an app. Setup, inference and numerical checks are separate from actual quality approval.
@@ -38,6 +40,8 @@ These are **supported capabilities**, not a claim that everything is installed o
 > `$3d-assets` Make this character so its clothes can be changed: body, clothes and hair as separate models.
 
 > `$3d-assets` Make this potion bottle with Pixal3D, lightweight for a mobile game.
+
+> `$3d-assets` Make a shield from these front and back images.
 
 > `$3d-assets` Use Tripo to make a shield from these front and back images.
 

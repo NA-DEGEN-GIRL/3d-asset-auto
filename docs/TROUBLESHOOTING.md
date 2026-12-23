@@ -62,7 +62,7 @@ uv run --no-sync python scripts/bootstrap.py --only blender
 
 ## 참조 이미지가 필요하다는 오류 / 기존 절차적 요청
 
-provider를 생략하면 이제 `trellis`입니다. 이미지를 준비해 `image` 경로를 넣습니다. `image`와 `provider: "procedural"` 또는 `"import"`를 섞은 요청은 거절됩니다. 사용자가 명시적으로 절차적 생성을 요청한 경우만 `provider: "procedural"`과 recipe를 사용합니다. 저장된 기존 revision은 provider를 포함하므로 기존 모델 수정에는 이 기본값 변경이 영향을 주지 않습니다.
+provider를 생략하면 `local`, 즉 comfy-bridge의 TRELLIS.2입니다. 이미지를 준비해 `image` 경로를 넣거나 여러 방향이면 `views`를 넣습니다. 게이트웨이가 없는 호스트는 `provider: "trellis"`를 명시합니다. 이미지와 `provider: "procedural"` 또는 `"import"`를 섞은 요청은 거절됩니다. 사용자가 명시적으로 절차적 생성을 요청한 경우만 `provider: "procedural"`과 recipe를 사용합니다. 저장된 기존 revision은 provider를 포함하므로 기존 모델 수정에는 이 기본값 변경이 영향을 주지 않습니다.
 
 ## 다운로드 403 / checksum mismatch
 

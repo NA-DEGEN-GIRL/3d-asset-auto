@@ -57,9 +57,9 @@ The pinned portable tool versions are defined in [scripts/bootstrap.py](scripts/
 
 ## 3. TRELLIS inputs and verification
 
-Use `nvidia-smi` to inspect the actual GPU, driver and available VRAM, then run one reference-image request at resolution 512 as described in QUICKSTART. Report GPU installation verified only after real inference succeeds. The CLI requires GPU execution and does not silently fall back to CPU inference or procedural modeling.
+Use `nvidia-smi` to inspect the actual GPU, driver and available VRAM, then run one reference-image request with `provider: "trellis"` as described in QUICKSTART; it uses resolution 512 by default. Report GPU installation verified only after real inference succeeds. The CLI requires GPU execution and does not silently fall back to CPU inference or procedural modeling.
 
-For a text-only request, the agent prepares a reference using its available image-generation tool. This runtime has no text-to-image service. If neither an image nor that capability is available, request a reference instead of constructing Blender primitives from the prompt. Both the skill and `AssetSpec` default to TRELLIS; omitting `provider` still requires `image`.
+For a text-only request, the agent prepares a reference using its available image-generation tool. This runtime has no text-to-image service. If neither an image nor that capability is available, request a reference instead of constructing Blender primitives from the prompt. Omitting `provider` selects TRELLIS.2 through comfy-bridge and still requires `image` or `views`.
 
 To repair only missing GPU components in an existing installation:
 

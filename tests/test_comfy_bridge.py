@@ -40,7 +40,7 @@ class MockBridge:
         folder = Path(arguments[arguments.index("--out") + 1]) / arguments[1]
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "model.glb").write_bytes(GLB)
-        task = "multiview" if any("pixal3d" in call for call in self.calls) else "trellis"
+        task = self.submissions()[0][0]
         receipt = {
             "id": arguments[1], "task": task, "status": "completed", "started": 10.0, "finished": 52.5,
             "worker": {"name": "PRIVATE-GPU-NAME", "slot": "9Z"},
@@ -99,11 +99,18 @@ def test_spec_defaults_engine_detail_and_keeps_unset_generation_options():
     ({"engine": "pixal3d", "atlas": 2048}, "pixal3d runs at resolution 1024"),
     ({"engine": "pixal3d", "resolution": 512}, "pixal3d runs at resolution 1024"),
     ({"provider": "trellis", "resolution": 1536}, "Direct trellis.cpp supports"),
-    ({"views": {"front": "a.png", "back": "b.png"}}, "explicit provider: tripo"),
+    ({"fov": 35}, "fov requires engine: pixal3d"),
+    ({"views": {"front": "a.png", "back": "b.png"}}, "not both"),
+    ({"image": None}, "requires a reference image or named views"),
+    ({"image": None, "views": {"front": "a.png"}}, "at least one other"),
+    ({"image": None, "views": {"left": "a.png", "back": "b.png"}}, "requires front"),
+    ({"image": None, "views": {"front": "a.png", "back": "b.png"}, "resolution": 1536}, "Multi-view trellis accepts"),
+    ({"image": None, "views": {"front": "a.png", "back": "b.png"}, "atlas": 2048}, "Multi-view trellis accepts"),
+    ({"image": None, "views": {"front": "a.png", "back": "b.png"}, "provider": "trellis"}, "require the local provider"),
 ])
 def test_spec_rejects_options_the_selected_path_cannot_honour(fields, message):
     with pytest.raises(ValidationError, match=message):
-        AssetSpec(asset_id="prop", image="reference.png", **fields)
+        AssetSpec(**({"asset_id": "prop", "image": "reference.png"} | fields))
 
 
 def test_earlier_manifest_specs_remain_valid():
@@ -132,11 +139,52 @@ def test_earlier_manifest_specs_remain_valid():
     ({"triangle_budget": 900000}, "trellis", ["--faces", "300000"], ["--quality"]),
 ])
 def test_only_stated_options_reach_the_bridge(fields, task, expected, absent):
-    arguments, _ = comfy_bridge.task_arguments(AssetSpec(asset_id="prop", image="r.png", **fields), Path("r.png"))
+    arguments, _ = comfy_bridge.task_arguments(AssetSpec(asset_id="prop", image="r.png", **fields), {"front": Path("r.png")})
     assert arguments[0] == task
     joined = " ".join(arguments)
     assert " ".join(expected) in joined
     assert not any(flag in arguments for flag in absent)
+
+
+@pytest.mark.parametrize("fields, directions, expected", [
+    ({}, ("back", "front"), ["--engine", "trellis", "--back", "back.png", "--seed", "42"]),
+    ({"detail": "low"}, ("right", "back", "left", "front"),
+     ["--engine", "trellis", "--left", "left.png", "--back", "back.png", "--right", "right.png",
+      "--quality", "low", "--seed", "42"]),
+    ({"engine": "pixal3d", "fov": 35}, ("front", "left"),
+     ["--engine", "pixal3d", "--left", "left.png", "--fov", "35.0", "--seed", "42"]),
+])
+def test_named_views_use_the_multiview_task_with_an_explicit_engine(fields, directions, expected):
+    spec = AssetSpec(asset_id="prop", views={view: f"{view}.png" for view in directions}, **fields)
+    arguments, _ = comfy_bridge.task_arguments(spec, {view: Path(f"{view}.png") for view in directions})
+    assert arguments == ["multiview", "front.png", *expected]
+
+
+def test_multi_view_generation_copies_each_direction_and_records_it(host, monkeypatch):
+    for view in ("front", "back"):
+        (host / f"{view}.png").write_bytes(view.encode())
+    bridge = use(monkeypatch, MockBridge())
+    spec = AssetSpec(asset_id="prop", views={"back": "back.png", "front": "front.png"})
+    assert list(comfy_bridge.plan(host, spec)["inputs"]) == ["front", "back"]
+    manifest = pipeline.generate(host, spec)
+    out = Store(host).revision("prop", manifest["revision"])
+    submit = bridge.submissions()[0]
+    assert submit[:6] == ["multiview", str(out / "reference-front.png"), "--engine", "trellis",
+                          "--back", str(out / "reference-back.png")]
+    assert (out / "reference-back.png").read_bytes() == b"back"
+    assert manifest["local_generation"]["views"] == ["front", "back"]
+    assert [entry["view"] for entry in read_json(out / comfy_bridge.CHECKPOINT)["references"]] == ["front", "back"]
+
+
+def test_one_image_cannot_stand_in_for_two_directions(host, monkeypatch):
+    (host / "copy.png").write_bytes((host / "reference.png").read_bytes())
+    bridge = use(monkeypatch, MockBridge())
+    spec = AssetSpec(asset_id="prop", views={"front": "reference.png", "back": "copy.png"})
+    with pytest.raises(ValueError, match="needs its own image"):
+        comfy_bridge.plan(host, spec)
+    with pytest.raises(RuntimeError, match="needs its own image"):
+        pipeline.generate(host, spec)
+    assert not bridge.submissions()
 
 
 def test_generation_records_the_request_before_submitting_and_keeps_device_names_private(host, monkeypatch):

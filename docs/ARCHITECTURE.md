@@ -11,7 +11,7 @@ flowchart TD
     A[게임 개발 요청] --> B[3d-assets 스킬 / LLM]
     B --> C[검증된 JSON: CLI 또는 MCP]
     C --> D[공통 파이프라인 / 작업 프로세스]
-    D --> E[TRELLIS.2 단일 이미지 생성]
+    D --> E[TRELLIS.2 생성: 이미지 한 장 / 2–4방향]
     E --> F[Blender 처리]
     D -. 사용자가 Tripo를 선택한 경우 .-> T[Tripo API 단일 이미지 / 멀티뷰]
     T --> F
@@ -56,7 +56,7 @@ flowchart TD
 
 ## 생성과 수정
 
-기본 provider인 `local`은 설치된 `comfy-bridge` CLI로 운영자의 게이트웨이에 작업을 제출하고(`engine`: `trellis` 기본 또는 `pixal3d`), 검증된 결과를 `generated.glb`로 받아 Blender가 후처리합니다. 요청 ID를 제출 전에 `comfy-bridge.json`에 기록하며, 중단된 리비전은 `resume-generate`가 같은 ID를 조회만 합니다. `provider: "trellis"`는 게이트웨이가 없는 호스트에서 trellis.cpp를 직접 실행하는 명시적 경로입니다. 선택 기준과 `detail` 수준은 [생성 방식 선택](../.agents/skills/3d-assets/references/generation.md)에 있습니다. 이미지가 없으면 생성 요청을 거절합니다. 사용자가 명시적으로 선택한 `tripo`는 단일 이미지나 정면 포함 2–4방향 이미지를 업로드하고 원격 생성 결과를 같은 Blender 처리에 넘깁니다. 키 보유나 GPU 실패로 provider가 자동 전환되지는 않습니다. 스킬은 이미지를 Blender 도형으로 재구성하거나 import로 우회하는 대체를 금지하며, 코드도 `image`와 `procedural`·`import`를 섞은 요청을 거절합니다.
+기본 provider인 `local`은 설치된 `comfy-bridge` CLI로 운영자의 게이트웨이에 작업을 제출하고(`engine`: `trellis` 기본 또는 `pixal3d`, 입력은 `image` 한 장이나 정면 포함 2–4방향 `views`), 검증된 결과를 `generated.glb`로 받아 Blender가 후처리합니다. 요청 ID를 제출 전에 `comfy-bridge.json`에 기록하며, 중단된 리비전은 `resume-generate`가 같은 ID를 조회만 합니다. `provider: "trellis"`는 게이트웨이가 없는 호스트에서 trellis.cpp를 직접 실행하는 명시적 경로입니다. 선택 기준과 `detail` 수준은 [생성 방식 선택](../.agents/skills/3d-assets/references/generation.md)에 있습니다. 이미지가 없으면 생성 요청을 거절합니다. 사용자가 명시적으로 선택한 `tripo`는 단일 이미지나 정면 포함 2–4방향 이미지를 업로드하고 원격 생성 결과를 같은 Blender 처리에 넘깁니다. 키 보유나 GPU 실패로 provider가 자동 전환되지는 않습니다. 스킬은 이미지를 Blender 도형으로 재구성하거나 import로 우회하는 대체를 금지하며, 코드도 `image`와 `procedural`·`import`를 섞은 요청을 거절합니다.
 
 Tripo의 비용 계획은 로컬 읽기 전용이며 선택 필드 `max_credits`는 기본값 100으로 예상치만 제한합니다. 표준 생성 예상 비용은 30이며, 명시적으로 요청한 표준 생성은 추가 크레딧 확인 없이 진행합니다. 유료 제출·상태 조회·결과 다운로드를 구분하고, 원격 task ID를 revision에 저장해 알려진 작업을 다시 과금하지 않고 이어받습니다. 제출 성공 여부가 불확실하면 자동 재전송하지 않습니다. 키·입력·비용·복구 계약은 [Tripo 가이드](TRIPO.md)에 있습니다.
 

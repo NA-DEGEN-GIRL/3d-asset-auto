@@ -58,7 +58,7 @@ For existing installations, see [path configuration](../INSTALL.md#6-existing-to
 
 ## Missing reference or old procedural requests
 
-Omitted provider now means `trellis`; provide a real `image` path. Combining an image with `procedural`/`import` is rejected. Use a procedural recipe only for an explicitly requested procedural task. Saved revisions include their provider, so edits of old assets are unaffected by this default.
+Omitted provider means `local`, TRELLIS.2 through comfy-bridge; provide a real `image` path, or `views` for several directions. A host without a gateway names `provider: "trellis"`. Combining an image with `procedural`/`import` is rejected. Use a procedural recipe only for an explicitly requested procedural task. Saved revisions include their provider, so edits of old assets are unaffected by this default.
 
 ## Download 403 or checksum mismatch
 

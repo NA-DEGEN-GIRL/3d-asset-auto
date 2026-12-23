@@ -20,25 +20,27 @@ Do not replace inference by reconstructing the image from Blender primitives. Us
 uv run --no-sync python -m asset_auto.cli doctor
 ```
 
-Check `providers.trellis: true` and `models.missing: []`. File readiness is not successful GPU inference. Missing Godot or a web build does not block the default workflow.
+The default path is comfy-bridge, so check `providers.local: true`. To run inference on this machine without a gateway, check `providers.trellis: true` and `models.missing: []` instead. Readiness is not successful inference. Missing Godot or a web build does not block the default workflow.
 
 Save the following as UTF-8 `.work/asset.json`, replacing `image` with the absolute path of a real reference. Forward slashes simplify Windows JSON paths.
 
 ```json
 {
   "asset_id": "my-chest-ai",
-  "provider": "trellis",
   "image": "D:/references/chest.png",
   "prompt": "A 75 cm wooden treasure chest",
-  "triangle_budget": 12000,
-  "target_height": 0.75,
-  "resolution": 512,
-  "atlas": 1024,
-  "seed": 42
+  "target_height": 0.75
 }
 ```
 
-Omitting `provider` still selects `trellis` and requires an image. Combining `image` with `procedural` or `import` is rejected. Explicitly requested procedural recipes must specify `provider: "procedural"`.
+Anything left out follows comfy-bridge's TRELLIS.2 defaults. Add only what you want to change.
+
+- **Several directions:** replace `image` with `"views": {"front": "...", "back": "..."}`, 2–4 images including the front, one per direction. They need not be square; use the originals. Which side is `left`, and how to prepare the images, is in [generation choices](.agents/skills/3d-assets/references/generation.md#give-it-one-image-or-named-views).
+- **Faces and small patterns:** with one image, add `"atlas": 2048`. The default 1024 can smear them.
+- **Pixal3D:** add `"engine": "pixal3d"`.
+- **A machine without a gateway:** add `"provider": "trellis"`. It takes one image and runs at resolution 512 with a 1024 atlas unless told otherwise.
+
+Combining input images with `procedural` or `import` is rejected. Explicitly requested procedural recipes must specify `provider: "procedural"`.
 
 ## 3. Generate and wait for completion
 
@@ -51,12 +53,12 @@ Replace `JOB_ID` with the returned ID. `submitted` means the job started, not th
 
 The first revision under `.assets/my-chest-ai/REVISION/` contains:
 
-- `generation.json`, `trellis.log`, `generated.glb`: inference request/log and raw generated model.
+- `generation.json`, `comfy-bridge.json`, `bridge/`, `generated.glb`: the request, the submitted job ID, the bridge's records and the raw generated model. A direct `provider: "trellis"` run leaves `trellis.log` instead of the bridge records.
 - `source.blend`, `asset.glb`: processed authoring source and delivery file.
 - `inspection.json` and five overview PNGs: measurements and review images.
 - `manifest.json`: provider, request, hashes and tool provenance.
 
-Blender renders alone do not prove TRELLIS inference. Check generation records too. Edited revisions trace generation provenance through their parents.
+Blender renders alone do not prove inference. Check `provider` and `local_generation` in `manifest.json` too. Edited revisions trace generation provenance through their parents.
 
 ## 4. Inspect the model
 

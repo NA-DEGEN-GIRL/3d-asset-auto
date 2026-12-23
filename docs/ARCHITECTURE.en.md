@@ -11,7 +11,7 @@ flowchart TD
     A[Asset request] --> B[3d-assets skill / agent]
     B --> C[Validated JSON: CLI or MCP]
     C --> D[Shared pipeline / job worker]
-    D --> E[TRELLIS.2 single-image generation]
+    D --> E[TRELLIS.2 generation: one image or 2-4 views]
     E --> F[Blender processing]
     D -. Explicit Tripo selection .-> T[Paid image or multiview generation]
     T --> F
@@ -57,7 +57,7 @@ flowchart TD
 
 ## Generation and editing
 
-Default `local` requires an image and submits through the installed `comfy-bridge` CLI to the operator's gateway (`engine`: `trellis` by default or `pixal3d`); the verified result becomes `generated.glb` and enters Blender processing. The request ID is written to `comfy-bridge.json` before submission, and `resume-generate` only queries that ID for an interrupted revision. `provider: "trellis"` is the explicit direct trellis.cpp path for a host without a gateway. Selection and `detail` levels are in [generation choices](../.agents/skills/3d-assets/references/generation.md). Explicit `tripo` uploads one image or 2–4 named views including front, then uses the same processing path. Keys/GPU failures do not select a fallback. The skill prohibits reconstructing references from primitives or bypassing inference through imports; requests combining `image` with `procedural`/`import` are also rejected.
+Default `local` requires one `image` or 2–4 `views` including front, and submits through the installed `comfy-bridge` CLI to the operator's gateway (`engine`: `trellis` by default or `pixal3d`); the verified result becomes `generated.glb` and enters Blender processing. The request ID is written to `comfy-bridge.json` before submission, and `resume-generate` only queries that ID for an interrupted revision. `provider: "trellis"` is the explicit direct trellis.cpp path for a host without a gateway. Selection and `detail` levels are in [generation choices](../.agents/skills/3d-assets/references/generation.md). Explicit `tripo` uploads one image or 2–4 named views including front, then uses the same processing path. Keys/GPU failures do not select a fallback. The skill prohibits reconstructing references from primitives or bypassing inference through imports; requests combining `image` with `procedural`/`import` are also rejected.
 
 Tripo planning is local/read-only. The default 100-credit guard compares estimates only; standard generation is estimated at 30. Explicit standard work proceeds without repeated confirmation. Upload/submission/poll/download are separate stages, and task IDs are saved before polling. Resume known tasks; unknown submission outcomes are not automatically retried. See [Tripo](TRIPO.en.md).
 

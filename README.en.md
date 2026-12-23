@@ -46,7 +46,7 @@ To delegate installation, provide the repository URL and ask:
 
 | Capability | Current scope |
 | --- | --- |
-| Default image-to-3D | TRELLIS.2 (default) or Pixal3D from one reference image, submitted through comfy-bridge to your own Comfy3D gateway; a host without a gateway runs trellis.cpp directly with `provider: "trellis"` (NVIDIA GPU) |
+| Default image-to-3D | TRELLIS.2 (default) or Pixal3D from one reference image or 2–4 directions including the front, submitted through comfy-bridge to your own Comfy3D gateway; a host without a gateway runs trellis.cpp directly with `provider: "trellis"` (NVIDIA GPU) |
 | Explicit Tripo generation | One image or 2–4 named views including the front; paid standard PBR generation |
 | Procedural modeling | Explicitly requested blockouts or dimension-based assemblies |
 | Import | GLB/Blend; `character` preserves rigs/clips, `animated` preserves unrigged object/morph clips |
@@ -65,7 +65,7 @@ To delegate installation, provide the repository URL and ask:
 | Separate `game-vfx` skill | Blender noise/lightning-path authoring, reusable ice clips, fire/ice/lightning Three.js playback and requested web previews |
 | Agent access | CLI, linked personal skill and optional stdio MCP |
 
-`process` motion presets are procedural. Kimodo is a separate learned-motion path and its mapping-based application does not automatically solve target contacts, grips or seamless loops. Its text encoder requires Hugging Face model access. General automatic retarget solvers, TRELLIS multiview, automatic retopology and texture rebaking are not implemented. Tripo is the available multiview generation option. Inspect actual geometry, part boundaries, materials and motion; retain unclassified faces.
+`process` motion presets are procedural. Kimodo is a separate learned-motion path and its mapping-based application does not automatically solve target contacts, grips or seamless loops. Its text encoder requires Hugging Face model access. General automatic retarget solvers, automatic retopology and texture rebaking are not implemented. Several input directions are supported through comfy-bridge and Tripo; the direct trellis.cpp path takes one image. Inspect actual geometry, part boundaries, materials and motion; retain unclassified faces.
 
 Numerical checks, visual review and engine/browser checks provide different evidence. An importer or renderer succeeding does not prove useful game motion or artistic quality.
 

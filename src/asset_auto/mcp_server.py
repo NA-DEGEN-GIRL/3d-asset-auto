@@ -43,6 +43,7 @@ def build_server(root):
     def generate_asset(spec: dict) -> dict:
         """Submit a validated spec. Default local generation through comfy-bridge (engine trellis or pixal3d).
 
+        Supply one image, or views with front plus left/back/right for multi-view input.
         Explicit Tripo uses a 100-credit estimate guard by default.
         """
         return jobs.submit(root, "generate", spec)

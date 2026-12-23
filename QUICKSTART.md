@@ -6,7 +6,7 @@
 
 기본은 **이미지 준비 → TRELLIS.2 생성 → Blender 후처리 → LLM의 수치·렌더 검토 → GLB 전달**입니다. Godot와 웹 뷰어를 실행할 필요는 없습니다. 새 PC는 [INSTALL.md](INSTALL.md)의 기본 설치를 완료하고, 아래 CLI 명령은 저장소 루트에서 실행합니다.
 
-유료 Tripo를 쓰려면 “Tripo3D로 만들어 줘”라고 명시하고 [Tripo 가이드](docs/TRIPO.md)의 키·요청 예시를 사용합니다. 에셋당 표준 생성 1회는 기본 설정으로 자동 진행하므로 `max_credits`를 직접 지정할 필요가 없습니다. 단일 이미지 또는 정면 포함 2–4방향 이미지를 지원하며, 나머지 Blender 처리·렌더 검토·GLB 전달은 같습니다. API 키가 있어도 아래 기본 흐름은 TRELLIS를 사용합니다.
+유료 Tripo를 쓰려면 “Tripo3D로 만들어 줘”라고 명시하고 [Tripo 가이드](docs/TRIPO.md)의 키·요청 예시를 사용합니다. 에셋당 표준 생성 1회는 기본 설정으로 자동 진행하므로 `max_credits`를 직접 지정할 필요가 없습니다. 단일 이미지 또는 정면 포함 2–4방향 이미지를 지원하며, 나머지 Blender 처리·렌더 검토·GLB 전달은 같습니다. API 키가 있어도 아래 기본 흐름은 로컬 TRELLIS.2를 사용합니다.
 
 ## 1. 참조 이미지 준비
 
@@ -20,25 +20,27 @@
 uv run --no-sync python -m asset_auto.cli doctor
 ```
 
-`providers.trellis: true`, `models.missing: []`를 확인합니다. 이것은 설치 파일 발견 결과이며 실제 GPU 추론 성공은 다음 단계에서 확인합니다. Godot가 없거나 웹이 빌드되지 않은 것은 문제가 아닙니다.
+기본 경로는 comfy-bridge이므로 `providers.local: true`를 확인합니다. 게이트웨이 없이 이 PC에서 직접 추론한다면 `providers.trellis: true`와 `models.missing: []`를 봅니다. 이것은 설치 확인이며 실제 추론 성공은 다음 단계에서 확인합니다. Godot가 없거나 웹이 빌드되지 않은 것은 문제가 아닙니다.
 
 `.work/` 폴더를 만들고 아래 JSON을 `.work/asset.json`에 UTF-8로 저장합니다. `image`는 **실제로 존재하는 참조 이미지의 절대 경로**로 바꿉니다. Windows JSON 경로는 `/`를 쓰면 이스케이프가 간단합니다.
 
 ```json
 {
   "asset_id": "my-chest-ai",
-  "provider": "trellis",
   "image": "D:/references/chest.png",
   "prompt": "75cm 나무 보물상자",
-  "triangle_budget": 12000,
-  "target_height": 0.75,
-  "resolution": 512,
-  "atlas": 1024,
-  "seed": 42
+  "target_height": 0.75
 }
 ```
 
-provider를 생략해도 기본값은 `trellis`이며 참조 이미지를 요구합니다. `image`를 `procedural` 또는 `import`와 함께 넘기는 요청은 거절됩니다. 기존 절차적 JSON을 쓴다면 `provider: "procedural"`을 명시해야 합니다.
+적지 않은 설정은 comfy-bridge의 TRELLIS.2 기본값을 따릅니다. 바꾸고 싶은 것만 추가합니다.
+
+- **여러 방향 이미지:** `image` 대신 `"views": {"front": "...", "back": "..."}`를 넣습니다. 정면을 포함해 2–4장이며 방향마다 한 장입니다. 정사각형이 아니어도 원본 그대로 넣습니다. 좌우 기준과 준비 규칙은 [생성 방식 선택](.agents/skills/3d-assets/references/generation.md#give-it-one-image-or-named-views)에 있습니다.
+- **캐릭터 얼굴이나 작은 무늬:** 이미지 한 장이면 `"atlas": 2048`을 추가합니다. 기본 1024에서는 뭉개질 수 있습니다.
+- **Pixal3D:** `"engine": "pixal3d"`를 추가합니다.
+- **게이트웨이가 없는 PC:** `"provider": "trellis"`를 추가합니다. 이미지 한 장만 받고, 생략하면 해상도 512·아틀라스 1024로 실행합니다.
+
+이미지를 `procedural` 또는 `import`와 함께 넘기는 요청은 거절됩니다. 기존 절차적 JSON을 쓴다면 `provider: "procedural"`을 명시해야 합니다.
 
 ## 3. 실제 생성과 완료 확인
 
@@ -51,12 +53,12 @@ uv run --no-sync python -m asset_auto.cli job JOB_ID
 
 첫 생성 revision의 `.assets/my-chest-ai/REVISION/`에는 다음이 남습니다:
 
-- `generation.json`, `trellis.log`, `generated.glb`: 실제 TRELLIS 호출·실행 기록·원시 출력.
+- `generation.json`, `comfy-bridge.json`, `bridge/`, `generated.glb`: 요청, 제출한 작업 ID, bridge가 돌려준 기록, 원시 출력. `provider: "trellis"`로 직접 실행하면 bridge 기록 대신 `trellis.log`가 남습니다.
 - `source.blend`, `asset.glb`: Blender 후처리 원본과 내보낸 결과.
 - `inspection.json`, 5방향 PNG: LLM이 확인할 수치와 이미지.
 - `manifest.json`: provider, 요청, 파일 해시·도구 출처.
 
-Blender 렌더가 있다는 사실만으로 TRELLIS를 실행했다고 판단하지 않습니다. 생성 기록과 `provider: "trellis"`도 확인합니다. 부분 수정 revision은 부모의 생성 기록으로 출처를 추적합니다.
+Blender 렌더가 있다는 사실만으로 추론을 실행했다고 판단하지 않습니다. `manifest.json`의 `provider`와 `local_generation`도 확인합니다. 부분 수정 revision은 부모의 생성 기록으로 출처를 추적합니다.
 
 ## 4. LLM이 모델 확인
 

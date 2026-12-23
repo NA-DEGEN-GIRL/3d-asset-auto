@@ -18,6 +18,7 @@ from .store import now, read_json, write_json
 CHECKPOINT = "comfy-bridge.json"
 ENGINES = ("trellis", "pixal3d")
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
+VIEW_ORDER = ("front", "left", "back", "right")
 # Bounds of the bridge's --faces option. A budget outside them is requested at the
 # nearest bound; Blender reduces the rest of the way below the minimum.
 FACES_RANGE = (1000, 300000)
@@ -87,7 +88,7 @@ def options(spec):
     if spec.triangle_budget is not None:
         low, high = FACES_RANGE
         chosen["faces"] = min(max(spec.triangle_budget, low), high)
-    for name in ("resolution", "atlas"):
+    for name in ("resolution", "atlas", "fov"):
         if getattr(spec, name) is not None:
             chosen[name] = getattr(spec, name)
     return chosen | {"seed": spec.seed}
@@ -108,13 +109,29 @@ def delivery_budget(spec, record):
     return max(known)
 
 
-def task_arguments(spec, reference):
+def inputs(root, spec):
+    """Reference images by direction. A single image is the front view."""
+    from .pipeline import input_path
+
+    given = spec.views or {"front": spec.image}
+    paths = {view: input_path(root, given[view], IMAGE_SUFFIXES) for view in VIEW_ORDER if view in given}
+    # The bridge compares paths, which no longer match once each reference is copied into the revision.
+    if len({_sha256(path) for path in paths.values()}) != len(paths):
+        raise ValueError("Each view needs its own image; omit a direction that has none")
+    return paths
+
+
+def task_arguments(spec, references):
     chosen = options(spec)
-    if spec.engine == "pixal3d":
-        arguments = ["multiview", str(reference), "--engine", "pixal3d"]
+    others = [view for view in VIEW_ORDER[1:] if view in references]
+    if others or spec.engine == "pixal3d":
+        # The engine is always named: the task's own default changed between bridge versions.
+        arguments = ["multiview", str(references["front"]), "--engine", spec.engine]
+        for view in others:
+            arguments += [f"--{view}", str(references[view])]
     else:
-        arguments = ["trellis", str(reference)]
-    for name in ("quality", "faces", "resolution", "atlas", "seed"):
+        arguments = ["trellis", str(references["front"])]
+    for name in ("quality", "faces", "resolution", "atlas", "fov", "seed"):
         if name in chosen:
             arguments += [f"--{name}", str(chosen[name])]
     return arguments, chosen
@@ -123,14 +140,13 @@ def task_arguments(spec, reference):
 def plan(root, spec):
     if spec.provider != "local":
         raise ValueError("Local generation plan requires provider: local")
-    from .pipeline import input_path
-
-    source = input_path(root, spec.image, IMAGE_SUFFIXES)
-    arguments, chosen = task_arguments(spec, source)
+    sources = inputs(root, spec)
+    arguments, chosen = task_arguments(spec, sources)
     return {"provider": "local", "backend": "comfy-bridge", "engine": spec.engine, "task": arguments[0],
             "detail": spec.detail or "comfy-bridge default", "triangle_budget": spec.triangle_budget or "resolved by comfy-bridge",
             "requested_options": chosen,
-            "unset_options": "comfy-bridge defaults", "input": str(source), "client": capability(root),
+            "unset_options": "comfy-bridge defaults", "inputs": {view: str(path) for view, path in sources.items()},
+            "client": capability(root),
             "paid": False, "sends_input_to": "the operator's own Comfy3D gateway"}
 
 
@@ -154,7 +170,7 @@ def _never_posted(reply, code):
 
 
 def generate(root, spec, out, *, resume=False):
-    from .pipeline import input_path, validate_glb
+    from .pipeline import validate_glb
 
     checkpoint = out / CHECKPOINT
     raw = out / "generated.glb"
@@ -165,18 +181,19 @@ def generate(root, spec, out, *, resume=False):
     else:
         if checkpoint.exists():
             raise BridgeError("comfy-bridge request already recorded; resume it instead of submitting again")
-        source = input_path(root, spec.image, IMAGE_SUFFIXES)
-        reference = out / ("reference" + source.suffix.lower())
-        shutil.copy2(source, reference)
-        arguments, chosen = task_arguments(spec, reference)
+        references = {}
+        for view, source in inputs(root, spec).items():
+            references[view] = out / ((f"reference-{view}" if spec.views else "reference") + source.suffix.lower())
+            shutil.copy2(source, references[view])
+        arguments, chosen = task_arguments(spec, references)
         client = capability(root)
         if not client["available"]:
             raise BridgeError(client["reason"])
         record = {
             "backend": "comfy-bridge", "client": {key: client.get(key) for key in ("version", "revision")},
             "engine": spec.engine, "task": arguments[0], "detail": spec.detail, "requested_options": chosen,
-            "request_id": uuid.uuid4().hex,
-            "reference": {"file": reference.name, "sha256": _sha256(reference)},
+            "request_id": uuid.uuid4().hex, "views": list(references),
+            "references": [{"view": view, "file": path.name, "sha256": _sha256(path)} for view, path in references.items()],
             "state": "submitting", "started_at": now(),
         }
         # The ID is durable before the gateway can accept it; a crash from here on is an unknown outcome.
@@ -255,6 +272,6 @@ def generate(root, spec, out, *, resume=False):
 
 def provenance(record):
     return {key: record[key] for key in (
-        "backend", "client", "engine", "task", "detail", "requested_options", "request_id", "applied",
+        "backend", "client", "engine", "task", "views", "detail", "requested_options", "request_id", "applied",
         "face_budget", "texture", "workflow_version", "warnings", "seconds", "source_mesh",
     ) if key in record}
