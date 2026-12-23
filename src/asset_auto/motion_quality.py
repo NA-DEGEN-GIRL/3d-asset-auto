@@ -57,10 +57,13 @@ def sample_times(start, end, rate, limit, events):
         times.add(min(end, value + 1 / rate))
     if len(times) > limit:
         raise ValueError("Event neighborhoods exceed the motion sample budget")
-    # Float-near grid/event duplicates can create zero-length finite-difference
-    # intervals after import. Keep one time, preferring explicit event timestamps.
+    # Velocity and activity checks divide by the gap between neighbouring samples, so
+    # samples closer than a small fraction of the requested interval measure rounding
+    # noise instead of motion. Merge them, preferring explicit event timestamps and the
+    # clip end, so a rounded event time cannot leave a near-zero finite-difference
+    # interval at a boundary or grid sample.
     ordered, event_times = [], {event["time_seconds"] for event in events}
-    epsilon = min(1e-9, (end - start) / 1000)
+    epsilon = min(1 / rate / 16, (end - start) / 1000)
     for value in sorted(times):
         if ordered and value - ordered[-1] <= epsilon:
             if value in event_times or value == end:

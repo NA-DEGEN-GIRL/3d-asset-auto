@@ -172,7 +172,8 @@ def segment(root, request, out, source_glb):
     request_path = out / "geosam2-request.json"
     write_json(request_path, command_request)
     worker = Path(__file__).with_name("local_parts_inference_worker.py")
-    python_path = _linux_path(runtime / ".venv" / "bin" / "python", distro)
+    # Translate the directory, preserving the interpreter symlink that selects the virtualenv.
+    python_path = _linux_path(runtime, distro) + "/.venv/bin/python"
     command = [python_path, _linux_path(worker, distro), _linux_path(request_path, distro)]
     if os.name == "nt":
         command = ["wsl.exe", "-d", distro, "--exec", *command]

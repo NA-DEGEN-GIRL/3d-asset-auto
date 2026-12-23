@@ -2,9 +2,12 @@
 
 import hashlib
 import json
+import os
 import socket
 import struct
+import subprocess
 import sys
+import venv
 from types import SimpleNamespace
 
 import pytest
@@ -250,6 +253,48 @@ def test_local_segmentation_context_is_bound_to_exact_source_before_runtime_acce
     with pytest.raises(ValueError, match="exact source GLB"):
         local_parts.segment(tmp_path, request, tmp_path / "new-revision", local_source[0] / "asset.glb")
     assert not (tmp_path / "new-revision").exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX virtualenv interpreter symlink regression")
+def test_local_segmentation_child_preserves_virtualenv_packages(tmp_path, local_source, monkeypatch):
+    from asset_auto import local_parts
+
+    source = local_source[0] / "asset.glb"
+    context = prepared_context(tmp_path, source)
+    runtime = tmp_path / ".runtime/local-parts"
+    environment = runtime / ".venv"
+    venv.EnvBuilder(with_pip=False, symlinks=True).create(environment)
+    assert (environment / "bin/python").is_symlink()
+    site_packages = next(environment.glob("lib/python*/site-packages"))
+    (site_packages / "parts_venv_probe.py").write_text("VALUE = 'isolated-parts-environment'\n", encoding="utf-8")
+    checkpoint = runtime / local_parts.MODEL_NAME
+    checkpoint.write_bytes(b"installation-dispatch-fixture-only")
+    monkeypatch.setattr(local_parts, "MODEL_SHA256", local_parts.sha256(checkpoint))
+    monkeypatch.setattr(local_parts, "installed", lambda root: {})
+    probe = tmp_path / "probe.py"
+    probe.write_text(
+        "import json, sys\nfrom pathlib import Path\nimport parts_venv_probe\n"
+        "request = json.loads(Path(sys.argv[1]).read_text())\n"
+        "report = {'binding_sha256': request['binding_sha256'], 'parts': [],\n"
+        "          'prefix': sys.prefix, 'marker': parts_venv_probe.VALUE}\n"
+        "(Path(request['output']) / 'inference-report.json').write_text(json.dumps(report))\n",
+        encoding="utf-8",
+    )
+    actual_run = subprocess.run
+
+    def run_probe(command, **kwargs):
+        # Run the dispatched interpreter; replace only learned inference with a venv-only import.
+        return actual_run([command[0], "-I", str(probe), *command[2:]], **kwargs)
+
+    monkeypatch.setattr(local_parts.subprocess, "run", run_probe)
+    request = PostprocessRequest.model_validate(request_payload("segment", segmentation_context=str(context)))
+    output = tmp_path / "new-revision"
+    # An empty mask ends the probe before Blender processing, after the real child completed.
+    with pytest.raises(ValueError, match="found no supported faces"):
+        local_parts.segment(tmp_path, request, output, source)
+    report = read_json(output / "inference-report.json")
+    assert report["prefix"] == str(environment)
+    assert report["marker"] == "isolated-parts-environment"
 
 
 @pytest.mark.parametrize("name", ["canonical.npz", "prepared.blend", "color_0000.png", "normal_0005.png", "depth_0011.exr"])

@@ -90,6 +90,12 @@ def test_event_and_boundary_neighbors_are_present_without_silent_budget_clamping
 def test_float_near_event_and_grid_do_not_create_bad_velocity_intervals():
     times = sample_times(0, 1, 30, 100, [{"name": "event", "time_seconds": .3 + 1e-16}])
     assert min(b - a for a, b in pairwise(times)) > 1e-9
+    # A rounded event time a fraction of a millisecond away from the clip start or end
+    # must not leave a near-zero interval for the one-sided seam differences.
+    rounded = sample_times(1 / 24, 1 + 1 / 24, 30, 100,
+                           [{"name": "contact", "time_seconds": .041667},
+                            {"name": "release", "time_seconds": 1.0416}])
+    assert min(b - a for a, b in pairwise(rounded)) >= 1 / 30 / 16 - 1e-12
 
 
 def test_keyframe_selection_generalizes_to_morph_and_both_motion_extremes():
