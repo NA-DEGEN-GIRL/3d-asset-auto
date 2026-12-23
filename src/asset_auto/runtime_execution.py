@@ -235,6 +235,17 @@ def _stop_process_group(process):
     process.wait(timeout=2)
 
 
+def _visible_output():
+    """Pass our streams on explicitly; Windows gives a windowless child a hidden console instead."""
+    try:
+        for stream in (sys.stdout, sys.stderr):
+            stream.fileno()
+            stream.flush()
+    except (AttributeError, OSError, ValueError):
+        return {}
+    return {"stdout": sys.stdout, "stderr": sys.stderr}
+
+
 def run(root, runtime, command, *, log=None, timeout=None):
     """Guard a trusted command, preserving its output or writing a local log."""
     record = Path(log).with_suffix(".resources.json") if log is not None else None
@@ -245,6 +256,8 @@ def run(root, runtime, command, *, log=None, timeout=None):
             options["env"] = launch["env"]
         if log is not None:
             options.update(stdout=stack.enter_context(Path(log).open("wb")), stderr=subprocess.STDOUT)
+        elif os.name == "nt":
+            options.update(_visible_output())
         effective = launch["report"]["resolved"]["effective"]
         if sys.platform.startswith("linux") and _effective_policy_active(effective):
             process = subprocess.Popen(launch["command"], start_new_session=True, **options)

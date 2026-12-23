@@ -2,6 +2,7 @@ import builtins
 import json
 import os
 import subprocess
+import sys
 from contextlib import nullcontext
 from types import SimpleNamespace
 
@@ -397,3 +398,16 @@ def test_process_group_cleanup_escalates_after_bounded_grace(monkeypatch):
     execution._stop_process_group(Process())
     assert events == [("signal", execution.signal.SIGTERM), ("wait", 2),
                       ("signal", execution.signal.SIGKILL), ("wait", 2)]
+
+
+def test_guarded_cli_shows_child_output_and_failure(tmp_path):
+    (tmp_path / "resources.json").write_text("{}", encoding="utf-8")
+    child = "import sys; print('child-out'); print('child-err', file=sys.stderr); sys.exit(3)"
+    done = subprocess.run(
+        [sys.executable, "-m", "asset_auto.cli", "--root", str(tmp_path), "resources", "--runtime", "blender",
+         "--exec", "--", sys.executable, "-c", child],
+        env=os.environ | {"ASSET_AUTO_RESOURCES_FILE": str(tmp_path / "resources.json")},
+        capture_output=True, text=True, timeout=60, check=False)
+    assert done.returncode == 1
+    assert "child-out" in done.stdout
+    assert "child-err" in done.stderr and "process failed (3)" in done.stderr

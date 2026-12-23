@@ -69,6 +69,8 @@ Choose the delivery representation for the camera and budget: mesh animation, pa
 
 Simulation is a source for artistic shaping. Inspect the primary layer without glow/secondary particles where useful: a smooth hot rod, broad puff or washed-out core can survive a successful solver run. Locate the first loss of expression in source, conversion, material or composition, then change that cause. Spatial taper, color/opacity transfer or moving material detail may help; label them as authored treatments rather than additional solved turbulence. Recheck that they retain the adopted mass, motion and rhythm. Preserve revisions instead of repeatedly rebaking over the source.
 
+For a baked volume played back in a renderer, budget the decoded memory and first load as well as the download. A procedural field, particles or a flipbook is usually cheaper for small, frequent or numerous effects. When the volume expands quickly, blending two stored frames cell by cell makes the moving front flicker: store each frame's extent, map both frames onto the interpolated extent, then blend, and check display steps between stored frames. Stop the ray at scene depth. State which floor or obstacles the bake contained, since it cannot react to others.
+
 ## From authoring to game playback
 
 Keep the `.blend` or other editable source alongside the exported geometry, textures, parameters and target code. Record seed, input hashes, coordinate conversion, size, duration, event times and resource ownership. Blender uses Z-up; glTF and these web examples use Y-up. Avoid converting an imported GLB twice.
@@ -83,7 +85,15 @@ For conditional or repeated effects, distinguish a cue for the attempt from evid
 
 If sound is requested, pass the visible material, motion, intended rhythm and event anchors to the available `game-audio` skill or the project's audio workflow. Distinguish cue scheduling from onset delay inside the recording. Review combined playback when available, keeping actual listening separate from cue or waveform checks. Anticipation, tails and staggered accents may support one event without aligning every visual and sonic maximum.
 
-For a requested web preview, use the example build/runtime contract in [runtime.md](runtime.md). For an existing game project, implement or adapt only its renderer path. A web viewer's material override or particle layer is not embedded in the GLB. Engine-agnostic delivery can preserve ingredients and intent, but should not claim untested portability.
+For an existing game project, implement or adapt only its renderer path. A web viewer's material override or particle layer is not embedded in the GLB. Engine-agnostic delivery can preserve ingredients and intent, but should not claim untested portability.
+
+## Web preview
+
+When a web preview of a new effect is requested, build a separate page for that effect in its own output folder. Use the project's renderer, or an already installed one when none is specified. Bundle every dependency and data file so it runs without external requests, and serve only that folder on loopback.
+
+Provide play/pause, restart, speed, time seeking and orbit, plus the background switch or reference comparison the request calls for. Make seeking deterministic: the same time must render the same frame, so that review can reach exact moments. Align a reference video to the effect at shared events instead of starting both together. Show loading and failure states, and state how to rebuild and serve the page.
+
+Follow [runtime.md](runtime.md) only when building, changing or reusing the supplied fire/ice/lightning gallery. Its required media and all-three build do not apply to another effect.
 
 ## Delivery format constraints
 
@@ -100,12 +110,29 @@ Reuse the project's playback/capture path, verifying that it reaches the intende
 Use the project’s review record or short local notes. Keep only the context needed to repeat or distinguish cases: effect/variant/tier, source/input revision, event or time, camera/resolution and scene/screen settings, capture path and actual rendered state, inspection status and observation. Link corresponding before/after cases for repairs and reuse unchanged context for narrow edits. Confirm the requested state has rendered; selected controls or file counts do not establish coverage. Distinguish captured from inspected; an adapter cannot assign artistic approval.
 
 1. Inspect the final rendered effect at normal game distance and any revealing close-up. Compare reference and result at the adopted events: buildup, peak, contact/release and decay where relevant. Match camera and framing enough for a useful comparison.
-2. For spatial work, hold the same defining instant across revealing angles. Watch transitions and pulses at the intended speed. Step across a suspect change, including the first visible frame and either side of a handoff, to catch stale or duplicate layers. If only stills are available, give their times and limit the verdict to what they show; real-time readability is unverified.
+2. For spatial work, hold the same defining instant across revealing angles. Watch transitions and pulses at the intended speed. Step across a suspect change, including the first visible frame and either side of a handoff, to catch stale or duplicate layers. If you cannot watch playback, use the [motion evidence](#motion-evidence-without-watching-playback) below and leave real-time feel unverified.
 3. Test relevant scene conditions: bright/dark backgrounds, foreground occluders, nearby geometry, ground contact, simultaneous instances and supported scale changes. When optional screen treatments contribute, compare the spatial effect with them disabled and in the final composition; required materials or post-processing remain part of its representation. Check empty/prestart time, cancellation, restart and post-lifetime behavior when part of the contract. Choose coverage from the effect's risks, not a universal number of images.
 4. Record the defect, moment, view, failed criterion and likely source. For a meaningful visual repair, identify the improvement sought and any visible strength at risk. Correct the responsible authoring, bake/export or runtime component, then compare under the same relevant conditions, including plausible regressions in untouched effects. Record the observed tradeoff: a repair is incomplete if the defect remains or a defining feature no longer reads as intended. Keep or restore a useful prior version and change the responsible layer or approach when needed.
 5. Separate structural correctness, visual expression and target integration. Compare the complete result with the adopted quality target at normal playback and viewing distance, beyond isolated details or defect-free frames. A working component study remains incomplete when its defining shape, timing or material character is missing. Record the remaining visible difference and repair its cause, or report the concrete limit preventing completion.
 
 Treat excessive brightness, geometry and particles as costs, not substitutes for expression. A user-rejected or visibly inadequate example is not an acceptance baseline just because its runtime works. Completion requires both the adopted expression and the applicable technical criteria; bounded test artifacts may remain explicitly incomplete.
+
+### Motion evidence without watching playback
+
+Separate stills hide timing errors: each frame can look right while the effect peaks too early or dies too soon. Combine these checks as the risk requires:
+
+- **Dense steps:** render every display step, such as 1/60 s, across launch, contact and layer handoffs. Look for pops, stale frames and gaps.
+- **Event-aligned pairs:** place effect and reference frames side by side at the same offset from the same event, including several offsets after the peak.
+- **Curves over the whole timeline:** from a fixed camera, measure how much of the frame is lit, and compare the shape with the reference: rise, peak time, hold and decay. Absolute values are not comparable across different cameras. A sudden spike, an early collapse or a flat hold tells you where to look; it does not say which version is better. One way, for a clip or numbered frames:
+
+  ```text
+  ffmpeg -v error -i <clip> -vf "format=gray,lutyuv=y='if(gt(val,150),255,0)',signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-" -f null -
+  ```
+
+  Dividing each `YAVG` by 2.55 gives the lit percentage. Choose a threshold that separates the effect from its scene, and hide interface overlays.
+- **Video analysis, if a tool is available and the upload is permitted:** give it a capture of the effect, the reference, a bounded interval and a specific question, such as when the flash peaks or whether motion stalls. Confirm its answer against frames. It reads sampled frames, so it is a second observer, not proof of impact or feel.
+
+A clip assembled from seeked frames shows authored timing only; stutter needs a real-time recording or frame-time measurement. Intentional differences from the reference are fine when recorded with a reason. Finish by naming the seconds, speed and camera the user should watch to judge what remains unverified.
 
 ## Runtime cost and target checks
 

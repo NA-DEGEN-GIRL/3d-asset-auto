@@ -1,6 +1,6 @@
 # Local authoring and web examples
 
-This reference describes the bundled Three.js gallery, not a required renderer for every VFX task. Use the target project's existing integration when appropriate; read [workflow.md](workflow.md) for selecting ingredients and optional simulation. Local Mantaflow experiments do not add a maintained fluid exporter/player to the helper or the commands below.
+This reference describes the bundled Three.js fire/ice/lightning gallery, not a required renderer for every VFX task. A web preview of another effect follows [web preview](workflow.md#web-preview). Use the target project's existing integration when appropriate; read [workflow.md](workflow.md) for selecting ingredients and optional simulation. Local Mantaflow experiments do not add a maintained fluid exporter/player to the helper or the commands below.
 
 ## Locate the runtime
 
@@ -40,7 +40,7 @@ These outputs establish an authored Blender-to-renderer path. They do not contai
 
 The helper itself does not require or import an ice model. The gallery's `ice.glb` must contain the existing `ice_fall_break` clip. Current playback assumes a six-second source, impact at two seconds and a `1/24` second source offset, then retimes and staggers three instances. Each instance's contact time and position drive its own chips, powder, mist and frost. Changing metadata alone does not rewrite these playback constants: adapt `createIce` in `ice.js` for another input and verify contact timing. Preserve original GLB and source hashes; record whether motion is baked or generated live. An old example's triangle count and flat-ground trajectory are not universal budgets or collision behavior. Missing gallery ice media is not a reason to run inference for an unrelated fire/lightning request.
 
-## Build only when a preview is requested
+## Build the gallery only when requested
 
 Run from the resolved runtime root:
 

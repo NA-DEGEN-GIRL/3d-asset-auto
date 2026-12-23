@@ -42,4 +42,7 @@ jobs:
       - run: uv run --no-sync python scripts/smoke_character.py
       - run: uv run --no-sync python scripts/smoke_parts.py
       - run: uv run --no-sync python scripts/smoke_local_motion.py
+      # The hosted runner has no libEGL, so EEVEE aborts; use the worker's Cycles CPU path.
       - run: uv run --no-sync python scripts/smoke_local_parts.py
+        env:
+          ASSET_AUTO_BLENDER_CPU: '1'
