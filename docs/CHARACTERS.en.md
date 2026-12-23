@@ -137,13 +137,13 @@ When clothes or hair will be swapped, **generate the body, clothes and hair sepa
 
 ### When a hidden surface has to be filled
 
-Fill surfaces only when parts must be taken from an already combined model and cannot be generated again. A part that is almost entirely covered, such as the body under clothes, is better generated with the steps above.
+Fill surfaces only when parts must be taken from an already combined model and cannot be generated again. Look at each hole and sort it first.
 
-- Close **small, simple surfaces** (cut ends, flat holes) in Blender.
-- For **surfaces whose shape must be inferred**, send a GLB split into named parts with `comfy-bridge complete segmented.glb --names helmet,jacket --submit-only` (1.7.0 or later). A bridge segmentation job ID works too. HoloPart rebuilds the whole part; the surface that was visible keeps its texture and new surface takes neighbouring colours. Bring `completed.glb` into a new asset with `provider: "import"` and a `triangle_budget` large enough to keep its faces.
-- Sleeve, neck and boot openings are capped as well, so open wearable clothes again in Blender. Remove crumbs left by segmentation first, because they grow into lumps.
-- Results vary with `--seed`. In the 2026-12-23 trial one head with a fully open back gave a usable skull with six of eight seeds. Compare two or three seeds for strongly hidden parts and inspect every part from several sides.
+- Leave **openings that belong to the design** (neck, sleeves, hems, boot tops) open.
+- Close only the **holes left by the separation**, or continue the surrounding surface, with a [Blender edit](BLENDER.en.md).
+- For **large surfaces whose shape must be guessed**, such as the body under clothes, generate that part again with the steps above instead of filling it.
 
+Automatic completion that rebuilds a whole part as a closed solid is not part of the normal workflow. In the 2026-12-23 HoloPart trial it also capped sleeves, necks and boot tops, and results varied by seed.
 
 ## Character preservation and edit boundaries
 
