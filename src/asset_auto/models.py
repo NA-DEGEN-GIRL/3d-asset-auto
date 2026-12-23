@@ -61,9 +61,12 @@ class TripoOptions(StrictModel):
 
 
 # Triangle ceilings for sources that Blender has to reduce after the fact (Tripo,
-# import, direct trellis.cpp). comfy-bridge owns the targets for provider: local and
-# reaches them before UV mapping, so its levels can go lower without tearing.
-DETAIL_TRIANGLE_BUDGETS = {"low": 12000, "medium": 40000, "high": 120000, "max": 300000}
+# import, direct trellis.cpp). The names follow comfy-bridge's presets so one request
+# means the same intent everywhere, but the counts are higher: the bridge owns its own
+# targets for provider: local and reaches them before UV mapping, without tearing.
+DETAIL_TRIANGLE_BUDGETS = {
+    "preview": 12000, "low": 12000, "medium": 20000, "high": 40000, "max": 120000, "source": 300000,
+}
 
 
 class AssetSpec(StrictModel):
@@ -73,7 +76,8 @@ class AssetSpec(StrictModel):
     # "trellis" is the direct trellis.cpp runtime for hosts without a gateway.
     provider: Literal["procedural", "local", "trellis", "tripo", "import"] = "local"
     engine: Literal["trellis", "pixal3d"] | None = None
-    detail: Literal["low", "medium", "high", "max"] = "medium"
+    # Unset means the provider's default: the bridge's own preset, or "high" below.
+    detail: Literal["preview", "low", "medium", "high", "max", "source"] | None = None
     recipe: Recipe | None = None
     image: str | None = None
     views: dict[Literal["front", "left", "back", "right"], str] | None = None
@@ -88,9 +92,9 @@ class AssetSpec(StrictModel):
 
     @model_validator(mode="after")
     def required_input(self):
-        # Unset for local: the bridge resolves detail to a triangle target and reports it.
+        # Unset for local: the bridge resolves its preset to a triangle target and reports it.
         if self.triangle_budget is None and self.provider != "local":
-            self.triangle_budget = DETAIL_TRIANGLE_BUDGETS[self.detail]
+            self.triangle_budget = DETAIL_TRIANGLE_BUDGETS[self.detail or "high"]
         if self.image and self.provider not in ("local", "trellis", "tripo"):
             raise ValueError("Reference images require the local or trellis provider, or explicit tripo provider")
         if (self.views is not None or self.tripo is not None) and self.provider != "tripo":

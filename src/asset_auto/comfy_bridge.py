@@ -80,12 +80,13 @@ def capability(root):
 
 
 def options(spec):
-    """Density intent plus explicit overrides. What a level means beyond that belongs to the bridge."""
-    if spec.triangle_budget is None:
-        chosen = {"quality": spec.detail}
-    else:
+    """Only what the request states. Defaults and the meaning of a preset belong to the bridge."""
+    chosen = {}
+    if spec.detail is not None:
+        chosen["quality"] = spec.detail
+    if spec.triangle_budget is not None:
         low, high = FACES_RANGE
-        chosen = {"faces": min(max(spec.triangle_budget, low), high)}
+        chosen["faces"] = min(max(spec.triangle_budget, low), high)
     for name in ("resolution", "atlas"):
         if getattr(spec, name) is not None:
             chosen[name] = getattr(spec, name)
@@ -95,7 +96,7 @@ def options(spec):
 def delivery_budget(spec, record):
     """Triangle ceiling for the Blender import.
 
-    An explicit budget is strict. A detail level is met by the bridge, so a small overshoot is
+    An explicit budget is strict. A preset is met by the bridge, so a small overshoot is
     accepted instead of being collapsed again across finished UV seams.
     """
     if spec.triangle_budget is not None:
@@ -127,7 +128,7 @@ def plan(root, spec):
     source = input_path(root, spec.image, IMAGE_SUFFIXES)
     arguments, chosen = task_arguments(spec, source)
     return {"provider": "local", "backend": "comfy-bridge", "engine": spec.engine, "task": arguments[0],
-            "detail": spec.detail, "triangle_budget": spec.triangle_budget or "resolved by comfy-bridge",
+            "detail": spec.detail or "comfy-bridge default", "triangle_budget": spec.triangle_budget or "resolved by comfy-bridge",
             "requested_options": chosen,
             "unset_options": "comfy-bridge defaults", "input": str(source), "client": capability(root),
             "paid": False, "sends_input_to": "the operator's own Comfy3D gateway"}
@@ -230,7 +231,7 @@ def generate(root, spec, out, *, resume=False):
     validate_glb(model)
     shutil.copy2(model, raw)
     info = receipt.get("info") or {}
-    mesh = info.get("mesh") or {}
+    mesh, texture = info.get("mesh") or {}, info.get("texture") or {}
     record.update(
         state="fetched", updated_at=now(), generated_sha256=_sha256(raw),
         result_folder=str(folder.relative_to(out.resolve())).replace("\\", "/"),
@@ -238,6 +239,8 @@ def generate(root, spec, out, *, resume=False):
         applied={"engine": info.get("engine"), "options": info.get("options") or data.get("options"),
                  "surface_processing": info.get("surface_processing"), "cleanup": (mesh.get("cleanup") or {}).get("policy")},
         face_budget=info.get("face_budget"),
+        # An automatic texture pass can fall back to the engine's own material.
+        texture={key: texture.get(key) for key in ("applied", "fallback_reason") if texture.get(key)} or None,
         # Identifies the worker implementation while its workflows keep changing.
         workflow_version=info.get("workflow_version"), warnings=info.get("warnings") or [],
         seconds=round(receipt["finished"] - receipt["started"], 1)
@@ -253,5 +256,5 @@ def generate(root, spec, out, *, resume=False):
 def provenance(record):
     return {key: record[key] for key in (
         "backend", "client", "engine", "task", "detail", "requested_options", "request_id", "applied",
-        "face_budget", "workflow_version", "warnings", "seconds", "source_mesh",
+        "face_budget", "texture", "workflow_version", "warnings", "seconds", "source_mesh",
     ) if key in record}

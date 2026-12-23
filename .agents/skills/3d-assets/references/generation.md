@@ -17,29 +17,31 @@ Also available: `provider: "import"` for a supplied mesh, `provider: "procedural
 - "Local" means the operator's own hardware. The gateway can be another of their machines, so the reference image is sent to it. The gateway queues its own GPUs; the local `trellis` resource policy and GPU lock apply to the direct trellis.cpp path, not to bridge jobs. Blender work stays under the local Blender policy.
 - Local generation takes one reference image. Multi-view input is wired only for Tripo here.
 
-## Say how dense, not how to tune
+## Say how good, not how to tune
 
-Translate the request into `detail`, or into `triangle_budget` when the user or the target project gives a number. The adapter forwards one of them to the bridge as `--quality` or `--faces`. The bridge owns what a level means and applies the target before UV mapping, so Blender normally has nothing left to remove.
+Translate the request into `detail`, into `triangle_budget` when the user or the target project gives a number, or into both. The adapter forwards only what the request states, as `--quality` and `--faces`. The bridge owns its defaults, what a preset means and the workflow behind it. It applies the target before UV mapping, so Blender normally has nothing left to remove.
 
-| Request | `detail` | Bridge target today |
-| --- | --- | --- |
-| "low-poly", "lightweight", background or mobile props | `low` | 6000 |
-| nothing said | `medium` (default) | 30000 |
-| "high quality", close views | `high` | 120000 |
-| maximum source density, later baking or sculpting | `max` | 300000 |
+| Request | `detail` | Local target in bridge 1.5.0 | Tripo, `import`, direct `trellis` |
+| --- | --- | --- | --- |
+| a quick look before the real run | `preview` | 6000, coarser geometry | 12000 |
+| "low-poly", "lightweight", many copies | `low` | 6000 | 12000 |
+| lighter than normal | `medium` | 15000 | 20000 |
+| nothing said | leave unset | 30000 (its `high`) | 40000 (`high`) |
+| "high quality", close views | `max` | 50000 | 120000 |
+| full density for baking or sculpting | `source` | 300000 | 300000 |
 
-- The numbers belong to the bridge; `comfy-bridge capabilities --json` (`target_faces`) is authoritative. The manifest records the target and the actual count in `local_generation.face_budget`.
-- An explicit `triangle_budget` is a strict ceiling. The bridge accepts 1000–300000; below that Blender reduces the remainder.
-- Density is not texture or generation quality. Leave `resolution` and `atlas` unset unless the user asks for them: engine and texture workflows are still being changed in the bridge, and unset options pick up its current defaults. Pixal3D accepts neither an atlas nor a resolution other than 1024.
+- The local numbers belong to the bridge and have already changed between versions. `comfy-bridge capabilities --json` (`quality_defaults`) is authoritative. The manifest records the target and the actual count in `local_generation.face_budget`.
+- An explicit `triangle_budget` is a strict ceiling and overrides only the count, so `detail: "max"` with 8000 triangles keeps the preset's texture settings. The bridge accepts 1000–300000; below that Blender reduces the remainder.
+- Leave `resolution` and `atlas` unset unless the user asks for them, so new workflow defaults are picked up. The bridge also adds its own texture pass when it can; `local_generation.texture` says which material was delivered and why it fell back. Pixal3D accepts neither an atlas nor a resolution other than 1024.
 - Fewer triangles is not hand-modelled low-poly topology or deformation-friendly edge flow.
-
-Tripo, `import` and direct `provider: "trellis"` are still reduced afterwards by collapse decimation in Blender, which can tear meshes split along UV seams. Their levels are therefore 12000 / 40000 / 120000 / 300000. `inspection.simplification.kept_fraction` shows how much survived, with a warning below 15%.
+- The last column is higher because those sources are reduced afterwards by collapse decimation in Blender, which can tear meshes split along UV seams. `inspection.simplification.kept_fraction` shows how much survived, with a warning below 15%.
 
 ## What was observed
 
-2026-12-22, comfy-bridge `dea99f6`, one sword, one character and one ruined chapel. A small sample on a workflow that is still changing, so re-check rather than quote it.
+2026-12-22, comfy-bridge `dea99f6`, one sword, one character and one ruined chapel, before the current presets. A small sample on a workflow that is still changing, so re-check rather than quote it.
 
-- Sword and character held their shape at 6000 with both engines. The chapel did not: openings and wall bases collapsed with TRELLIS.2, and Pixal3D tore holes in the walls on all four workers tried. Use `medium` or more for buildings, thin walls and openwork; Pixal3D still showed small wall gaps at 30000.
+- Sword and character held their shape at 6000 triangles with both engines. The chapel did not: openings and wall bases collapsed with TRELLIS.2, and Pixal3D tore holes in the walls on all four workers tried. Use 30000 or more for buildings, thin walls and openwork; Pixal3D still showed small wall gaps at 30000.
+- 2026-12-23, bridge 1.5.0: with nothing set, the chapel at 30000 kept its walls, tracery and openings in the inspected front and perspective views. TRELLIS.2 took 3–5 minutes at the new 1024 default and Pixal3D about 1.5 minutes.
 - The same image and seed can give a visibly different model when another worker GPU runs the job. Keep an accepted GLB; do not expect a later run to reproduce it.
 
 ## Run and recover

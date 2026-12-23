@@ -47,6 +47,7 @@ class MockBridge:
             "files": [{"filename": "model.glb", "sha256": hashlib.sha256(GLB).hexdigest(), "bytes": len(GLB)}],
             "info": {"engine": "mock-engine", "options": {"seed": 42},
                      "face_budget": {"target": self.target, "actual": self.triangles, "explicit": True},
+                     "texture": {"applied": "native", "fallback_reason": "mock", "inference": {"device": "PRIVATE-GPU-NAME"}},
                      "workflow_version": "mock-workflow-3", "warnings": ["thin surfaces"],
                      "mesh": {"triangles": self.triangles, "vertices": 100000, "texture_sizes": [[1024, 1024]],
                               "surface_review": {"flagged_edges": 9}, "cleanup": {"policy": "conservative-v1"}}},
@@ -80,11 +81,13 @@ def use(monkeypatch, bridge):
 
 def test_spec_defaults_engine_detail_and_keeps_unset_generation_options():
     spec = AssetSpec(asset_id="prop", image="reference.png")
-    assert (spec.provider, spec.engine, spec.detail) == ("local", "trellis", "medium")
-    assert spec.triangle_budget is None  # the bridge resolves the level and reports its target
+    assert (spec.provider, spec.engine, spec.detail) == ("local", "trellis", None)
+    assert spec.triangle_budget is None  # the bridge resolves its preset and reports the target
     assert spec.resolution is None and spec.atlas is None
     for detail, budget in DETAIL_TRIANGLE_BUDGETS.items():
         assert AssetSpec(asset_id="prop", provider="tripo", image="r.png", detail=detail).triangle_budget == budget
+    unset = AssetSpec(asset_id="prop", provider="tripo", image="r.png")
+    assert unset.triangle_budget == DETAIL_TRIANGLE_BUDGETS["high"]
     assert AssetSpec(asset_id="prop", image="r.png", detail="high", triangle_budget=900).triangle_budget == 900
     # Stored specs are validated again for edits and resumes.
     assert AssetSpec.model_validate(spec.model_dump()) == spec
@@ -116,17 +119,19 @@ def test_earlier_manifest_specs_remain_valid():
 
 
 @pytest.mark.parametrize("fields, task, expected, absent", [
-    ({}, "trellis", ["--quality", "medium", "--seed", "42"], ["--resolution", "--atlas", "--engine", "--faces"]),
+    ({}, "trellis", ["--seed", "42"], ["--quality", "--resolution", "--atlas", "--engine", "--faces"]),
+    ({"detail": "source"}, "trellis", ["--quality", "source", "--seed", "42"], ["--resolution", "--atlas", "--faces"]),
     ({"detail": "max"}, "trellis", ["--quality", "max", "--seed", "42"], ["--resolution", "--atlas", "--faces"]),
     ({"detail": "high", "resolution": 1536, "atlas": 4096}, "trellis",
      ["--quality", "high", "--resolution", "1536", "--atlas", "4096"], ["--faces"]),
     ({"engine": "pixal3d", "detail": "low", "seed": 7}, "multiview",
      ["--engine", "pixal3d", "--quality", "low", "--seed", "7"], ["--resolution", "--atlas", "--faces"]),
-    ({"detail": "high", "triangle_budget": 8000}, "trellis", ["--faces", "8000"], ["--quality"]),
+    ({"detail": "max", "triangle_budget": 8000}, "trellis", ["--quality", "max", "--faces", "8000"], ["--atlas"]),
+    ({"triangle_budget": 8000}, "trellis", ["--faces", "8000"], ["--quality"]),
     ({"triangle_budget": 500}, "trellis", ["--faces", "1000"], ["--quality"]),
     ({"triangle_budget": 900000}, "trellis", ["--faces", "300000"], ["--quality"]),
 ])
-def test_density_is_sent_as_one_intent_and_other_options_only_when_explicit(fields, task, expected, absent):
+def test_only_stated_options_reach_the_bridge(fields, task, expected, absent):
     arguments, _ = comfy_bridge.task_arguments(AssetSpec(asset_id="prop", image="r.png", **fields), Path("r.png"))
     assert arguments[0] == task
     joined = " ".join(arguments)
@@ -154,7 +159,8 @@ def test_generation_records_the_request_before_submitting_and_keeps_device_names
     assert generation["client"] == {"version": "9.9.9", "revision": "mock"}
     assert generation["applied"]["engine"] == "mock-engine" and generation["seconds"] == 42.5
     assert generation["source_mesh"]["triangles"] == 29000
-    assert generation["face_budget"]["target"] == 30000 and generation["requested_options"]["quality"] == "medium"
+    assert generation["face_budget"]["target"] == 30000 and generation["requested_options"] == {"seed": 42}
+    assert generation["texture"] == {"applied": "native", "fallback_reason": "mock"}
     assert generation["workflow_version"] == "mock-workflow-3" and generation["warnings"] == ["thin surfaces"]
     assert manifest["provider"] == "local" and manifest["inspection"]["triangle_budget"] == 30000
     assert "PRIVATE-GPU-NAME" not in str(manifest)
@@ -181,7 +187,7 @@ def test_unknown_submission_is_never_replayed_and_resume_only_queries(host, monk
 
 @pytest.mark.parametrize("fields, triangles, ceiling", [
     ({}, 29000, 30000),
-    ({}, 30400, 30400),  # a detail level is not collapsed again for a small overshoot
+    ({}, 30400, 30400),  # a preset is not collapsed again for a small overshoot
     ({"triangle_budget": 30000}, 30400, 30000),  # an explicit budget stays strict
     ({"triangle_budget": 500}, 1000, 500),
 ])

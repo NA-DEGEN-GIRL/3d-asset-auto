@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_default_generation_requires_local_reference_not_implicit_procedural_fallback():
     spec = AssetSpec(asset_id="test-prop", image="reference.png")
-    assert (spec.provider, spec.engine, spec.detail) == ("local", "trellis", "medium")
+    assert (spec.provider, spec.engine, spec.detail) == ("local", "trellis", None)
     recipe = json.loads((ROOT / "examples/sword.json").read_text())
     recipe.pop("provider")
     with pytest.raises(ValidationError, match="local requires a reference image"):

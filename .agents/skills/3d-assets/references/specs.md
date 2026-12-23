@@ -12,13 +12,12 @@ Generation example (image path must exist; prompt is provenance, not a text-to-i
   "prompt": "Small oak chest for the game's inventory scene",
   "image": "/absolute/path/reference.png",
   "engine": "trellis",
-  "detail": "medium",
   "target_height": 0.75,
   "seed": 42
 }
 ```
 
-IDs: lowercase letters, digits and hyphens, starting with a letter, at most 64 characters. `engine` is `trellis` (default) or `pixal3d` and applies only to `provider: "local"`. `detail` is `low`, `medium` (default), `high` or `max`. For `provider: "local"` it is forwarded to comfy-bridge, which resolves the triangle target; an explicit `triangle_budget` is forwarded as an exact target instead and stays a strict ceiling. For other providers an unset `triangle_budget` becomes 12000, 40000, 120000 or 300000. Optional `resolution` (512, 1024, 1536) and `atlas` (512, 1024, 2048, 4096) override the bridge's TRELLIS.2 defaults; leave them unset unless the user asks. Pixal3D accepts neither an atlas nor a resolution other than 1024.
+IDs: lowercase letters, digits and hyphens, starting with a letter, at most 64 characters. `engine` is `trellis` (default) or `pixal3d` and applies only to `provider: "local"`. Optional `detail` is `preview`, `low`, `medium`, `high`, `max` or `source`. For `provider: "local"` it is forwarded to comfy-bridge as its quality preset, and omitting it uses the bridge's default; an explicit `triangle_budget` overrides the count and stays a strict ceiling. For other providers an unset `triangle_budget` follows `detail` (40000 when both are unset); see the [table](generation.md#say-how-good-not-how-to-tune). Optional `resolution` (512, 1024, 1536) and `atlas` (512, 1024, 2048, 4096) override the bridge's TRELLIS.2 defaults; leave them unset unless the user asks. Pixal3D accepts neither an atlas nor a resolution other than 1024.
 
 `provider: "trellis"` selects the direct trellis.cpp runtime for a host without a gateway: resolution 512 (default) or 1024, atlas 512, 1024 (default) or 2048, one CLI inference per job. It takes no `engine`.
 
