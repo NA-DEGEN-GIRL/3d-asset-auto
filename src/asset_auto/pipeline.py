@@ -143,6 +143,8 @@ def finalize(root, spec, revision, out, parent=None, edits=None, processing=None
                 )
                 if key in remote
             }
+            if remote.get("generate_parts"):
+                manifest["remote_generation"]["generate_parts"] = True
     if spec.provider == "local":
         from .comfy_bridge import CHECKPOINT, provenance
 
@@ -255,7 +257,8 @@ def finish_tripo(root, spec, revision, out, *, resume=False):
         blender(
             root,
             {"operation": "import", "source": str(raw), "output": str(out),
-             "triangle_budget": spec.triangle_budget, "target_height": spec.target_height},
+             "triangle_budget": spec.triangle_budget, "target_height": spec.target_height,
+             "part_previews": bool(spec.tripo and spec.tripo.generate_parts)},
             out,
         )
         return finalize(root, spec, revision, out)
@@ -447,7 +450,7 @@ def finish_postprocess(root, request, revision, out, *, resume=False):
             if processing.get("ground_checks"):
                 report.setdefault("animation_quality", {})["dense_ground_checks"] = processing["ground_checks"]
             write_json(out / "inspection.json", report)
-        if request.operation == "segment":
+        if request.operation in ("segment", "smartsegment"):
             report["segmentation"] = {
                 "provider": request.provider, "model": processing.get("model", processing.get("backend")),
                 "parts": len(report["parts"]),

@@ -139,6 +139,16 @@ uv run --no-sync python -m asset_auto.cli process .work/tripo-rig.json --async
 | `rig` | 무료 가능 검사 → `biped`, `v1.0-20240301` 리깅 | 25크레딧 |
 | `animate` | 우리 런타임의 Tripo rig/animate 부모, `idle`·`walk`·`run` 한 클립 | 10크레딧 |
 | `segment` | `v2.0-20260430` 베타, `segmentation_granularity` simple/balanced/detailed | 40크레딧 |
+| `smartsegment` | GLB 업로드, `smartsegment_granularity` coarse/medium/fine, 선택 `smartsegment_hint` 텍스트. 벤더 부품 목록(`smartsegment_prompt`) 기록 | 55크레딧 |
+| `texture` | `/models/texture`. 가공 전 Tripo 생성 revision이면 그 생성 task를 그대로 입력하고(부품 유지), 아니면 GLB 업로드. 참고 이미지는 `texture_reference` 또는 부모의 `reference-image.png`, 대신 `texture_text` 가능. `texture_quality` standard/detailed, `texture_pbr`, `texture_model` | 10 / detailed 20크레딧 |
+
+`segment`는 `split_by_connectivity`(기본 true)와 참고 이미지 `segmentation_reference`(로컬 PNG/JPEG 경로, 업로드 후 `ref_image`)를 받습니다. 새 선택 필드가 기본값이면 요청 지문에서 빠지므로, 이전에 기록된 유료 작업도 그대로 이어집니다. 참고 이미지는 해시로 묶여서 내용이 바뀌면 재개를 거부합니다.
+
+이름 붙일 수 있는 부품이 필요하면 `segmentation_reference`를 주고 `split_by_connectivity`를 `false`로 둡니다. 2026년 10–11월 `detailed`에 연결 분할을 켜 둔 캐릭터 세 개는 168–256조각으로 쪼개졌고, 그중 하나를 이 설정으로 다시 나누자 8–9개가 됐습니다. 같은 캐릭터에서 경계가 가장 정확했던 것은 `smartsegment`(17부품)였습니다. 표본이 적으므로 결과 부품을 하나씩 확인합니다.
+
+**부품 단위 생성**: 생성 요청에 `"tripo": {"generate_parts": true}`를 주면 Tripo가 편집 가능한 부품으로 나눠 생성합니다. 벤더 조건상 `texture`·`pbr`을 끄고 `quad`·`smart_low_poly`는 보내지 않으므로, 결과는 **텍스처 없는 부품 메시**입니다(예상 40크레딧 = 무텍스처 20 + 부품 20). 이어서 `texture` 처리를 요청하면 같은 생성 task와 원래 참고 이미지로 텍스처를 입힙니다. 이 옵션이 꺼져 있으면 사양 기록에 남기지 않습니다(기존 manifest 형식 유지). 옷·갑옷처럼 겹치는 물건을 새로 만들 때는 완성 모델을 분리하기보다 이 방식이 낫습니다. 순서는 [옷을 갈아입는 캐릭터](CHARACTERS.md#옷을-갈아입는-캐릭터)를 따릅니다.
+
+Tripo의 부품 보완(`/mesh/complete`)은 연결하지 않았습니다. 새로 채운 면의 색이 비거나 잘못 찍혔고, 시험한 결과가 최종본에 남지 않았습니다. 가려진 면은 [같은 안내](CHARACTERS.md#옷을-갈아입는-캐릭터)의 방법을 씁니다.
 
 리깅·분리는 정확한 완료 정적 부모를 사용합니다. 분리는 현재 GLB를 그대로 보내며, 리깅은 현재 형상·재질을 유지한 채 입력 정면을 Tripo +X로 회전한 사본을 업로드합니다. `rig_forward_axis`는 실제 입력 GLB의 정면(+x/-x/+z/-z, 기본 +z)이며, 렌더에서 확인합니다. 원본·준비 사본 해시를 기록하고 출력에서는 메시·스킨 공통 부모 변환으로 방향을 복원합니다. 같은 좀비 모델의 +Z 정면 거절이 Y축 +90°만으로 통과한 실측을 반영한 처리입니다.
 
@@ -146,7 +156,7 @@ Tripo 애니메이션은 부모의 `rig_task_id`와 방향 기록을 이어받�
 
 이 유료 어댑터는 요청한 한 클립을 반환합니다. 기존 동작과 함께 전달하려면 호환성을 확인하고 로컬 `merge-animations`로 합칩니다. 로컬 프리셋과 사용자 스크립트는 이 원격 task ID 없이도 사용할 수 있습니다.
 
-Tripo 분리는 로컬 GeoSAM2용 context·점 프롬프트를 받지 않습니다. 결과의 자동 이름을 믿지 말고 개별 렌더로 확인해 `edit`/`rename`합니다. 분리 경계·동작 샘플·파일 보존 규칙은 [공통 후처리 가이드](CHARACTERS.md)를 따릅니다. [공식 리깅 검사](https://developers.tripo3d.ai/en/docs/animations-rig-check), [리깅](https://developers.tripo3d.ai/en/docs/animations-rig), [동작 적용](https://developers.tripo3d.ai/en/docs/animations-retarget), [메시 분리](https://developers.tripo3d.ai/en/docs/mesh-segment).
+Tripo 분리는 로컬 GeoSAM2용 context·점 프롬프트를 받지 않습니다. 결과의 자동 이름을 믿지 말고 개별 렌더로 확인해 `edit`/`rename`합니다. 분리 경계·동작 샘플·파일 보존 규칙은 [공통 후처리 가이드](CHARACTERS.md)를 따릅니다. [공식 리깅 검사](https://developers.tripo3d.ai/en/docs/animations-rig-check), [리깅](https://developers.tripo3d.ai/en/docs/animations-rig), [동작 적용](https://developers.tripo3d.ai/en/docs/animations-retarget), [메시 분리](https://developers.tripo3d.ai/en/docs/mesh-segment), [스마트 분리](https://developers.tripo3d.ai/en/docs/mesh-smartsegment), [텍스처](https://developers.tripo3d.ai/en/docs/models-texture). 가격은 2026-10-31 [공식 가격표](https://developers.tripo3d.ai/en/pricing)에서 확인했습니다.
 
 중단된 자식은 `resume-process ASSET_ID REVISION --async` 또는 `resume-tripo-process`로 저장된 단계부터 이어갑니다. 무료 검사만 끝났다면 원래 요청의 유료 단계가 처음 제출될 수 있지만 이미 알려진 유료 task를 중복 생성하지 않습니다. 제출 결과가 불명확한 단계는 대시보드와 대조합니다. MCP 전용 도구는 `tripo_process_plan`, `process_tripo_asset`, `resume_tripo_processing`입니다.
 

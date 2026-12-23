@@ -20,6 +20,7 @@ from .tripo_credentials import api_key
 
 API_BASE = "https://openapi.tripo3d.ai/v3"
 ESTIMATED_CREDITS = 30
+PARTS_ESTIMATED_CREDITS = 40  # untextured 20 + generate_parts add-on 20 (pricing checked 2026-10-31)
 PRICE_SOURCE = "https://developers.tripo3d.ai/en/pricing"
 PRICE_CHECKED = "2026-09-12"
 MAX_IMAGE_BYTES = 20_000_000
@@ -216,13 +217,42 @@ def plan(root, spec):
         "mode": "multiview-to-model" if spec.views else "image-to-model",
         "model": spec.tripo.model,
         "inputs": [{"view": name, "path": str(path)} for name, path in images],
-        "estimated_credits": ESTIMATED_CREDITS,
+        "estimated_credits": estimate(spec),
         "max_credits": spec.tripo.max_credits,
-        "within_budget": spec.tripo.max_credits >= ESTIMATED_CREDITS,
+        "within_budget": spec.tripo.max_credits >= estimate(spec),
         "budget_scope": "Client estimate guard; not a server-enforced spending cap",
         "price_source": PRICE_SOURCE,
         "price_checked": PRICE_CHECKED,
-        "settings": {"texture": True, "pbr": True, "texture_quality": "standard", "geometry_quality": "standard"},
+        "settings": settings(spec),
+    }
+
+
+def estimate(spec):
+    return PARTS_ESTIMATED_CREDITS if spec.tripo.generate_parts else ESTIMATED_CREDITS
+
+
+def settings(spec):
+    """Tripo accepts generate_parts only with texture/pbr disabled and without quad/smart_low_poly."""
+    if spec.tripo.generate_parts:
+        return {"texture": False, "pbr": False, "geometry_quality": "standard", "generate_parts": True}
+    return {"texture": True, "pbr": True, "texture_quality": "standard", "geometry_quality": "standard"}
+
+
+def payload_for(spec, proposed):
+    if spec.tripo.generate_parts:
+        return proposed["settings"] | {
+            "model": spec.tripo.model, "model_seed": spec.seed, "auto_size": False, "export_uv": True,
+        }
+    return proposed["settings"] | {
+        "model": spec.tripo.model,
+        "model_seed": spec.seed,
+        "texture_seed": spec.seed,
+        "texture_alignment": "original_image",
+        "auto_size": False,
+        "quad": False,
+        "smart_low_poly": False,
+        "generate_parts": False,
+        "export_uv": True,
     }
 
 
@@ -239,17 +269,18 @@ def generate(root, spec: AssetSpec, out, *, resume=False, client=None, poll_time
             raise TripoError("Tripo submission already recorded; resume it instead of submitting again")
         proposed = plan(root, spec)
         if not proposed["within_budget"]:
-            raise TripoError(f"Estimated Tripo cost is {ESTIMATED_CREDITS} credits, above tripo.max_credits")
+            raise TripoError(f"Estimated Tripo cost is {proposed['estimated_credits']} credits, above tripo.max_credits")
         client = client or TripoClient(root)
         balance = client.balance()
-        if balance["balance"] < ESTIMATED_CREDITS:
+        if balance["balance"] < proposed["estimated_credits"]:
             raise TripoError("Insufficient available Tripo credits for the estimated request")
         local_inputs = inputs(root, spec)
         record = {
             "api_version": "v3",
             "model": spec.tripo.model,
             "mode": proposed["mode"],
-            "estimated_credits": ESTIMATED_CREDITS,
+            "generate_parts": spec.tripo.generate_parts,
+            "estimated_credits": proposed["estimated_credits"],
             "max_credits": spec.tripo.max_credits,
             "budget_scope": proposed["budget_scope"],
             "price_checked": PRICE_CHECKED,
@@ -267,17 +298,7 @@ def generate(root, spec: AssetSpec, out, *, resume=False, client=None, poll_time
             )
             write_json(checkpoint, record)
             tokens.append((name, client.upload(local)))
-        payload = proposed["settings"] | {
-            "model": spec.tripo.model,
-            "model_seed": spec.seed,
-            "texture_seed": spec.seed,
-            "texture_alignment": "original_image",
-            "auto_size": False,
-            "quad": False,
-            "smart_low_poly": False,
-            "generate_parts": False,
-            "export_uv": True,
-        }
+        payload = payload_for(spec, proposed)
         if spec.views:
             payload["inputs"] = [{name: token} for name, token in tokens]
         else:

@@ -466,3 +466,14 @@ def test_authenticated_api_redirect_is_refused_without_exposing_key():
     with pytest.raises(tripo.TripoError, match="redirect refused") as caught:
         tripo.NoRedirect().redirect_request(request, None, 302, "Found", {}, "https://evil.example.com/")
     assert "test-secret-never-real" not in str(caught.value)
+
+
+def test_generate_parts_disables_texture_and_omits_incompatible_options(tmp_path, reference):
+    spec = spec_for(tripo={"generate_parts": True})
+    proposed = tripo.plan(tmp_path, spec)
+    assert proposed["estimated_credits"] == 40
+    payload = tripo.payload_for(spec, proposed)
+    assert payload["generate_parts"] is True and payload["texture"] is False and payload["pbr"] is False
+    assert "quad" not in payload and "smart_low_poly" not in payload and "texture_seed" not in payload
+    assert spec.model_dump()["tripo"]["generate_parts"] is True
+    assert "generate_parts" not in spec_for().model_dump()["tripo"]

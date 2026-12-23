@@ -18,6 +18,7 @@ from .tripo import (
     TERMINAL_FAILURES,
     TripoClient,
     TripoError,
+    validate_image,
 )
 
 if TYPE_CHECKING:
@@ -31,13 +32,28 @@ STAGES = {
     "rig": [("rig-check", "/animations/rig-check", 0), ("rig", "/animations/rig", 25)],
     "animate": [("animate", "/animations/retarget", 10)],
     "segment": [("segment", "/mesh/segment", 40)],
+    "smartsegment": [("smartsegment", "/mesh/smartsegment", 55)],
+    "texture": [("texture", "/models/texture", 20)],
+}
+# Vendor prices checked 2026-10-31: standard texture costs less than the detailed default above.
+STAGE_COST_OVERRIDES = {("texture", "standard"): 10}
+IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+# Options added after paid tasks already existed: excluded from request fingerprints while at their defaults.
+LATER_DEFAULTS = {
+    "segmentation_reference": None, "split_by_connectivity": True, "smartsegment_granularity": "medium",
+    "smartsegment_hint": None,
+    "texture_reference": None, "texture_text": None, "texture_model": "v3.0-20250812",
+    "texture_quality": "detailed", "texture_pbr": True,
 }
 PUBLIC_FIELDS = {
     "provider", "api_version", "operation", "model", "rig_task_id", "rig_model", "rig_type", "animation",
     "animate_in_place", "segmentation_granularity", "estimated_credits", "max_credits", "within_budget",
     "budget_scope", "price_source", "price_checked", "state", "started_at", "updated_at", "downloaded_at",
     "download_sha256", "credits_consumed", "credits_fully_reported", "reported_over_budget", "source_sha256",
-    "prepared_file", "prepared_sha256",
+    "prepared_file", "prepared_sha256", "split_by_connectivity", "segmentation_reference", "smartsegment_granularity",
+    "smartsegment_hint", "smartsegment_prompt",
+    "texture_model", "texture_quality", "texture_pbr", "texture_text", "texture_reference", "texture_input",
+    "source_generation_task_id",
 } | ORIENTATION_FIELDS
 PUBLIC_STAGE_FIELDS = {
     "name", "endpoint", "estimated_credits", "state", "task_id", "credits_consumed", "progress",
@@ -72,8 +88,9 @@ def plan(request: PostprocessRequest, source_manifest=None):
     """Estimate the requested operation locally, without credentials or network calls."""
     if request.provider != "tripo" or request.operation not in STAGES:
         raise ValueError("Postprocessing requires an explicit supported Tripo operation")
+    variant = request.texture_quality if request.operation == "texture" else None
     stages = [
-        {"name": name, "endpoint": endpoint, "estimated_credits": cost}
+        {"name": name, "endpoint": endpoint, "estimated_credits": STAGE_COST_OVERRIDES.get((name, variant), cost)}
         for name, endpoint, cost in STAGES[request.operation]
     ]
     cost = sum(stage["estimated_credits"] for stage in stages)
@@ -85,7 +102,28 @@ def plan(request: PostprocessRequest, source_manifest=None):
         "price_source": PRICE_SOURCE, "price_checked": PRICE_CHECKED,
     }
     if request.operation == "segment":
-        result.update(model=SEGMENT_MODEL, segmentation_granularity=request.segmentation_granularity)
+        result.update(
+            model=SEGMENT_MODEL, segmentation_granularity=request.segmentation_granularity,
+            split_by_connectivity=request.split_by_connectivity,
+        )
+        if request.segmentation_reference:
+            result["segmentation_reference"] = request.segmentation_reference
+    elif request.operation == "smartsegment":
+        result.update(model="smartsegment", smartsegment_granularity=request.smartsegment_granularity)
+        if request.smartsegment_hint:
+            result["smartsegment_hint"] = request.smartsegment_hint
+    elif request.operation == "texture":
+        result.update(
+            model=request.texture_model, texture_model=request.texture_model,
+            texture_quality=request.texture_quality, texture_pbr=request.texture_pbr,
+        )
+        if request.texture_text:
+            result["texture_text"] = request.texture_text
+        if source_manifest is not None:
+            generation = _source_generation_task(source_manifest)
+            result["texture_input"] = "generation_task" if generation else "uploaded_glb"
+            if generation:
+                result["source_generation_task_id"] = generation
     else:
         result.update(model=request.rig_model, rig_model=request.rig_model, rig_type=request.rig_type)
         if request.operation == "animate":
@@ -95,6 +133,28 @@ def plan(request: PostprocessRequest, source_manifest=None):
         else:
             result.update(_orientation(request.rig_forward_axis))
     return result
+
+
+def _source_generation_task(source_manifest):
+    """Texturing an unprocessed Tripo generation keeps the vendor geometry/parts; anything else is uploaded."""
+    if source_manifest.get("remote_processing") or source_manifest.get("local_processing") or source_manifest.get("edits"):
+        return None
+    generation = source_manifest.get("remote_generation") or {}
+    task = generation.get("task_id") if isinstance(generation, dict) else None
+    return _task_id(task) if task else None
+
+
+def _reference_image(root, value, fallback=None):
+    if value is None:
+        if fallback is None or not fallback.is_file():
+            return None
+        path = fallback
+    else:
+        path = Path(value).expanduser()
+        path = path if path.is_absolute() else Path(root) / path
+    path = path.resolve()
+    validate_image(path)
+    return path
 
 
 def _digest(data):
@@ -263,10 +323,33 @@ def _payload(request, record, stage):
             "out_format": "glb", "bake_animation": True, "export_with_geometry": True,
             "animate_in_place": request.animate_in_place,
         }
-    return {
+    if stage["name"] == "smartsegment":
+        payload = {
+            "seg_type": "model", "input": record["file_token"], "transform": IDENTITY,
+            "granularity": request.smartsegment_granularity,
+        }
+        if request.smartsegment_hint:
+            payload["hint"] = request.smartsegment_hint
+        return payload
+    if stage["name"] == "texture":
+        payload = {
+            "input": record.get("source_generation_task_id") or record["file_token"], "model": request.texture_model,
+            "texture_quality": request.texture_quality, "pbr": request.texture_pbr,
+            "texture_alignment": "original_image",
+        }
+        if record.get("texture_file_token"):
+            payload["texture_prompt"] = {"image": record["texture_file_token"]}
+        elif request.texture_text:
+            payload["texture_prompt"] = {"text": request.texture_text}
+        return payload
+    payload = {
         "input": record["file_token"], "model": SEGMENT_MODEL,
-        "segmentation_granularity": request.segmentation_granularity, "split_by_connectivity": True,
+        "segmentation_granularity": request.segmentation_granularity,
+        "split_by_connectivity": request.split_by_connectivity,
     }
+    if record.get("ref_file_token"):
+        payload["ref_image"] = record["ref_file_token"]
+    return payload
 
 
 def process(
@@ -281,6 +364,15 @@ def process(
     if not proposed["within_budget"]:
         raise TripoError("Estimated Tripo processing cost exceeds max_credits")
     validate_glb(source_glb)
+    references = {}
+    if request.operation == "segment" and request.segmentation_reference:
+        references["ref"] = _reference_image(root, request.segmentation_reference)
+    if request.operation == "texture" and not request.texture_text:
+        # Default to the generation's own reference image when the parent kept it.
+        references["texture"] = _reference_image(root, request.texture_reference, source_glb.parent / "reference-image.png")
+    elif request.operation == "texture" and request.texture_reference:
+        references["texture"] = _reference_image(root, request.texture_reference)
+    references = {key: value for key, value in references.items() if value is not None}
     if request.operation != "animate" and source_glb.stat().st_size > MAX_UPLOAD_MODEL_BYTES:
         raise ValueError("Tripo model input must be no larger than 150 MB")
     source_hash = _file_digest(source_glb)
@@ -298,9 +390,14 @@ def process(
     request_values = request.model_dump(exclude={
         "segmentation_context", "segmentation_view", "segmentation_parts", "bone_map",
     })
+    for field, default in LATER_DEFAULTS.items():
+        if request_values.get(field) == default:
+            request_values.pop(field, None)
     if request.operation != "rig":
         request_values.pop("rig_forward_axis", None)
     binding = {"request": request_values, "source_rig_task_id": source_rig_id}
+    if references:
+        binding["references"] = {key: _file_digest(path) for key, path in sorted(references.items())}
     if request.operation == "animate" and any(
         field in source_manifest.get("remote_processing", {}) for field in ORIENTATION_FIELDS
     ):
@@ -335,6 +432,10 @@ def process(
         }
         if source_rig_id:
             record["rig_task_id"] = source_rig_id
+        if "ref" in references:
+            record["segmentation_reference"] = {"file": references["ref"].name, "sha256": _file_digest(references["ref"])}
+        if "texture" in references:
+            record["texture_reference"] = {"file": references["texture"].name, "sha256": _file_digest(references["texture"])}
         _persist(checkpoint, record)
     upload_source = source_glb
     if request.operation == "rig":
@@ -351,13 +452,22 @@ def process(
         else:
             return _public(record)
     client = client or TripoClient(root)
-    if request.operation != "animate" and not record.get("file_token"):
+    needs_model = request.operation in ("rig", "segment", "smartsegment") or (
+        request.operation == "texture" and not record.get("source_generation_task_id")
+    )
+    if needs_model and not record.get("file_token"):
         if client.balance()["balance"] < proposed["estimated_credits"]:
             raise TripoError("Insufficient available Tripo credits before model upload")
         record["state"] = "uploading"
         _persist(checkpoint, record)
         record["file_token"] = client.upload_model(upload_source)
         _persist(checkpoint, record)
+    for key, token_field in (("ref", "ref_file_token"), ("texture", "texture_file_token")):
+        if key in references and not record.get(token_field):
+            if any(stage.get("task_id") for stage in record["stages"]):
+                raise TripoError("Reference image token missing after submission; cannot certify the recorded request")
+            record[token_field] = client.upload(references[key])
+            _persist(checkpoint, record)
     deadline = time.monotonic() + poll_timeout
     for stage in record["stages"]:
         if stage["name"] == "rig-check" and stage.get("state") == "success" and "riggable" in stage:
@@ -371,7 +481,9 @@ def process(
                 _persist(checkpoint, record)
                 raise TripoError("Tripo rig check did not confirm a compatible biped; no paid rig task was submitted")
             continue
-        url = output.get("model_url")
+        url = output.get("model_url") or output.get("seg_model_url")
+        if stage["name"] == "smartsegment" and isinstance(output.get("prompt"), str):
+            record["smartsegment_prompt"] = output["prompt"][:2000]
         if not isinstance(url, str) or not url:
             raise TripoError("Successful Tripo processing has no model_url; resume the known task")
         client.download(url, target)

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_serializer, model_validator
 
 AssetId = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,63}$")]
 Vec3 = tuple[float, float, float]
@@ -58,6 +58,17 @@ class Recipe(StrictModel):
 class TripoOptions(StrictModel):
     model: Literal["v3.1-20260211"] = "v3.1-20260211"
     max_credits: int = Field(100, gt=0, le=100000)
+    # Part-level generation returns editable untextured parts (Tripo requires texture/pbr off);
+    # texture it afterwards with the explicit `texture` processing operation.
+    generate_parts: bool = False
+
+    @model_serializer(mode="wrap")
+    def _omit_default_parts(self, handler):
+        # Keep specs recorded before generate_parts byte-identical; the option is stored only when used.
+        data = handler(self)
+        if not self.generate_parts:
+            data.pop("generate_parts", None)
+        return data
 
 
 # Triangle ceilings for sources that Blender has to reduce after the fact (Tripo,
@@ -152,7 +163,7 @@ class SegmentationPart(StrictModel):
 class PostprocessRequest(StrictModel):
     asset_id: AssetId
     revision: str = Field(pattern=r"^[a-zA-Z0-9_-]+$")
-    operation: Literal["rig", "animate", "segment"]
+    operation: Literal["rig", "animate", "segment", "smartsegment", "texture"]
     provider: Literal["local", "tripo"] = "local"
     max_credits: int = Field(100, gt=0, le=100000)
     rig_type: Literal["biped"] = "biped"
@@ -166,6 +177,16 @@ class PostprocessRequest(StrictModel):
     segmentation_parts: list[SegmentationPart] | None = Field(None, min_length=1, max_length=32)
     bone_map: dict[str, str] | None = None
     triangle_budget: int | None = Field(None, ge=12, le=1000000)
+    # Tripo-only options. Defaults are excluded from paid-task fingerprints so older checkpoints resume.
+    segmentation_reference: str | None = Field(None, min_length=1, max_length=4096)
+    split_by_connectivity: bool = True
+    smartsegment_granularity: Literal["coarse", "medium", "fine"] = "medium"
+    smartsegment_hint: str | None = Field(None, min_length=1, max_length=500)
+    texture_reference: str | None = Field(None, min_length=1, max_length=4096)
+    texture_text: str | None = Field(None, min_length=1, max_length=1000)
+    texture_model: Literal["v3.0-20250812", "v3.5-20260815", "v2.5-20250123"] = "v3.0-20250812"
+    texture_quality: Literal["standard", "detailed"] = "detailed"
+    texture_pbr: bool = True
 
     @classmethod
     def for_tripo(cls, payload):
@@ -181,6 +202,15 @@ class PostprocessRequest(StrictModel):
             self.segmentation_context is not None or self.segmentation_parts is not None or self.bone_map is not None
         ):
             raise ValueError("Local segmentation prompts and bone maps cannot be sent through Tripo processing")
+        if self.provider == "local" and self.operation in ("smartsegment", "texture"):
+            raise ValueError(f"{self.operation} is only available through explicit provider: tripo")
+        tripo_only = {
+            "segmentation_reference": ("segment",), "smartsegment_hint": ("smartsegment",),
+            "texture_reference": ("texture",), "texture_text": ("texture",),
+        }
+        for field, operations in tripo_only.items():
+            if getattr(self, field) is not None and (self.provider != "tripo" or self.operation not in operations):
+                raise ValueError(f"{field} applies only to Tripo {'/'.join(operations)}")
         if self.provider == "local" and self.operation == "segment":
             if not self.segmentation_context or not self.segmentation_parts:
                 raise ValueError("Local segmentation requires a prepared context and observed part prompts; use prepare-segment first")

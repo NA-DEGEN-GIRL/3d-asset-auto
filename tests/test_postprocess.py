@@ -195,7 +195,8 @@ class FakeProcessingProvider:
         self.riggable = riggable
         self.rig_type = rig_type
         self.states = {key: iter(value) for key, value in (states or {}).items()}
-        self.costs = {"rig-check": 0, "rig": 25, "animate": 10, "segment": 40} | (costs or {})
+        self.costs = {"rig-check": 0, "rig": 25, "animate": 10, "segment": 40, "smartsegment": 55,
+                      "texture": 20} | (costs or {})
         self.calls = []
         self.create_error = None
         self.download_error = None
@@ -208,10 +209,15 @@ class FakeProcessingProvider:
         self.calls.append(("upload", source.read_bytes()))
         return "private-upload-token"
 
+    def upload(self, path):
+        self.calls.append(("upload-image", path.read_bytes()))
+        return "private-image-token"
+
     def request(self, method, endpoint, payload):
         assert method == "POST"
         name = {"/animations/rig-check": "rig-check", "/animations/rig": "rig",
-                "/animations/retarget": "animate", "/mesh/segment": "segment"}[endpoint]
+                "/animations/retarget": "animate", "/mesh/segment": "segment",
+                "/mesh/smartsegment": "smartsegment", "/models/texture": "texture"}[endpoint]
         self.calls.append(("create", name, payload))
         checkpoint = read_json(self.out / "postprocess-remote.json")
         stage = next(s for s in checkpoint["stages"] if s["name"] == name)
@@ -230,6 +236,8 @@ class FakeProcessingProvider:
         result = {"status": state, "progress": 100, "credits_consumed": self.costs[name]}
         result["output"] = (
             {"riggable": self.riggable, "rig_type": self.rig_type} if name == "rig-check"
+            else {"seg_model_url": "https://cdn.example.com/mesh.glb?private=vendor-signature",
+                  "prompt": "hair, face, tunic, shorts, boots"} if name == "smartsegment"
             else {"model_url": "https://cdn.example.com/mesh.glb?private=vendor-signature"}
         )
         return result
@@ -909,3 +917,88 @@ def test_old_stored_tripo_request_remains_explicit_on_pipeline_recovery(tmp_path
     result = pipeline.resume_postprocess(tmp_path, request.asset_id, revision)
     assert result["provider"] == "tripo"
     assert seen == [("tripo", None, None, True)]
+
+
+# ---- Part-level Tripo options (segment reference, smart segmentation, texture) ----
+PNG = bytes.fromhex("89504e470d0a1a0a") + b"reference-bytes"
+
+
+def with_manifest(source_asset, **fields):
+    directory, manifest = source_asset
+    manifest = manifest | fields
+    write_json(directory / "manifest.json", manifest)
+    return directory, manifest
+
+
+def test_segment_reference_image_and_connectivity_are_sent_and_bound(tmp_path, source_asset):
+    reference = tmp_path / "doll.png"
+    reference.write_bytes(PNG)
+    client = FakeProcessingProvider(tmp_path / "segmented")
+    request = request_for(source_asset, "segment", segmentation_granularity="simple",
+                          split_by_connectivity=False, segmentation_reference=str(reference))
+    result = process_source(tmp_path, source_asset, request, client)
+    assert creates(client)[0][2] == {
+        "input": "private-upload-token", "model": "v2.0-20260430", "segmentation_granularity": "simple",
+        "split_by_connectivity": False, "ref_image": "private-image-token",
+    }
+    assert result["segmentation_reference"]["sha256"] == hashlib.sha256(PNG).hexdigest()
+    assert "private-image-token" not in json.dumps(result)
+    reference.write_bytes(PNG + b"changed")
+    with pytest.raises(tripo_process.TripoError, match="changed"):
+        process_source(tmp_path, source_asset, request, client, resume=True)
+
+
+def test_defaults_of_new_options_keep_existing_request_fingerprints():
+    request = PostprocessRequest.model_validate({"asset_id": "a", "revision": "r", "operation": "segment",
+                                                 "provider": "tripo"})
+    values = request.model_dump(exclude={"segmentation_context", "segmentation_view", "segmentation_parts", "bone_map"})
+    assert set(tripo_process.LATER_DEFAULTS) <= set(values)
+    assert all(values[key] == default for key, default in tripo_process.LATER_DEFAULTS.items())
+
+
+def test_smart_segmentation_sends_hint_and_records_vendor_part_prompt(tmp_path, source_asset):
+    client = FakeProcessingProvider(tmp_path / "smart")
+    request = request_for(source_asset, "smartsegment", smartsegment_granularity="fine", smartsegment_hint="hair, tunic")
+    result = process_source(tmp_path, source_asset, request, client)
+    assert creates(client)[0][2] == {
+        "seg_type": "model", "input": "private-upload-token", "transform": tripo_process.IDENTITY,
+        "granularity": "fine", "hint": "hair, tunic",
+    }
+    assert result["smartsegment_prompt"] == "hair, face, tunic, shorts, boots"
+    assert result["credits_consumed"] == 55 and (client.out / "generated.glb").is_file()
+
+
+def test_texture_uses_generation_task_and_its_reference_image(tmp_path, source_asset):
+    directory, _ = source_asset
+    (directory / "reference-image.png").write_bytes(PNG)
+    parent = with_manifest(source_asset, remote_generation={"task_id": "parts-generation-1"})
+    client = FakeProcessingProvider(tmp_path / "textured")
+    request = request_for(parent, "texture", texture_quality="standard")
+    assert tripo_process.plan(request, parent[1])["estimated_credits"] == 10
+    result = process_source(tmp_path, parent, request, client)
+    assert creates(client)[0][2] == {
+        "input": "parts-generation-1", "model": "v3.0-20250812", "texture_quality": "standard", "pbr": True,
+        "texture_alignment": "original_image", "texture_prompt": {"image": "private-image-token"},
+    }
+    assert [call[0] for call in client.calls if call[0].startswith("upload")] == ["upload-image"]
+    assert result["texture_input"] == "generation_task"
+
+
+def test_texture_of_a_processed_revision_uploads_its_glb(tmp_path, source_asset):
+    parent = with_manifest(source_asset, remote_generation={"task_id": "g"}, edits={"changes": []})
+    client = FakeProcessingProvider(tmp_path / "textured")
+    result = process_source(tmp_path, parent, request_for(parent, "texture", texture_text="matte doll paint"), client)
+    payload = creates(client)[0][2]
+    assert payload["input"] == "private-upload-token" and payload["texture_prompt"] == {"text": "matte doll paint"}
+    assert result["texture_input"] == "uploaded_glb"
+
+
+@pytest.mark.parametrize("changes", [
+    {"operation": "smartsegment", "provider": "local"},
+    {"operation": "complete"},
+    {"operation": "rig", "smartsegment_hint": "x"},
+    {"operation": "segment", "texture_text": "x"},
+])
+def test_part_options_are_validated(changes):
+    with pytest.raises(ValidationError):
+        PostprocessRequest.model_validate({"asset_id": "a", "revision": "r", "provider": "tripo"} | changes)
