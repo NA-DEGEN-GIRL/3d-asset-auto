@@ -125,6 +125,26 @@ Rename inspected static parts using `edit`:
 
 Part previews are limited to 32. `truncated: true` leaves remaining parts unreviewed. Segmentation does not create a rig or joint-ready topology. Report open cuts, fused regions and material defects as observed.
 
+## Characters that change clothes
+
+When clothes or hair will be swapped, **generate the body, clothes and hair separately from the start**. A dressed model has no body under its clothes, and cutting the clothes out of it leaves skin along the edges that overlaps the real body. An NPC or monster with a fixed look is simpler to generate in one piece and less likely to show clipping.
+
+1. **Body:** generate from a reference with a bald head, plain close-fitting underwear or a bodysuit, and the pose intended for rigging. If the character is already designed, edit that image this way while keeping its face, proportions and pose.
+2. **Clothes image:** dress the body image, then remove the body so only the clothes remain (an invisible mannequin). It should show no skin, with hollow neck, sleeve and hem openings.
+3. **Clothes and hair:** default local generation makes one garment per request. When the user selected Tripo, use [`generate_parts`](TRIPO.en.md#rigging-animation-and-segmentation) to receive the garments as parts, then apply `texture`. Make hair a separate model too.
+4. **Fit:** image editing can move or enlarge the clothes, so align to 3D references (floor, arm axis, shoulders) instead of pixels. Move the outer surface and its lining together; pushing them separately makes them overlap or flicker.
+5. **Check:** transfer the body's weights to the clothes and look for clipping from several angles in the motions that will be used. Keep fully covered body faces separable so they can be hidden.
+
+### When a hidden surface has to be filled
+
+Fill surfaces only when parts must be taken from an already combined model and cannot be generated again. A part that is almost entirely covered, such as the body under clothes, is better generated with the steps above.
+
+- Close **small, simple surfaces** (cut ends, flat holes) in Blender.
+- For **surfaces whose shape must be inferred**, send a GLB split into named parts with `comfy-bridge complete segmented.glb --names helmet,jacket --submit-only` (1.7.0 or later). A bridge segmentation job ID works too. HoloPart rebuilds the whole part; the surface that was visible keeps its texture and new surface takes neighbouring colours. Bring `completed.glb` into a new asset with `provider: "import"` and a `triangle_budget` large enough to keep its faces.
+- Sleeve, neck and boot openings are capped as well, so open wearable clothes again in Blender. Remove crumbs left by segmentation first, because they grow into lumps.
+- Results vary with `--seed`. In the 2026-12-23 trial one head with a fully open back gave a usable skull with six of eight seeds. Compare two or three seeds for strongly hidden parts and inspect every part from several sides.
+
+
 ## Character preservation and edit boundaries
 
 Import external rigs explicitly:

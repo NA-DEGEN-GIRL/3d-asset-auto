@@ -35,6 +35,8 @@ These are **supported capabilities**, not a claim that everything is installed o
 
 > `$3d-assets` Make a stone house for a fantasy village. Inspect renders and deliver a GLB.
 
+> `$3d-assets` Make this character so its clothes can be changed: body, clothes and hair as separate models.
+
 > `$3d-assets` Make this potion bottle with Pixal3D, lightweight for a mobile game.
 
 > `$3d-assets` Use Tripo to make a shield from these front and back images.
