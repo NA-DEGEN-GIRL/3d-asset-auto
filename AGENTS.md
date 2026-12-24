@@ -7,7 +7,7 @@ This project provides default local TRELLIS.2 generation, local learned rigging/
 - Work from the runtime root, or provide an explicit absolute `--root` before the CLI subcommand. Do not hard-code the original developer's D: path.
 - Use `uv run --no-sync python -m asset_auto.cli ...` after setup. Avoid triggering environment synchronization while the Windows viewer is using the environment.
 - `src/asset_auto/models.py` defines validated requests; `cli.py` and `mcp_server.py` define callable operations. Read these instead of inventing flags or tools. Field details are in the skill's [specs reference](.agents/skills/3d-assets/references/specs.md).
-- `scripts/bootstrap.py` owns core pins; the local rig/parts bootstraps and adapters own their isolated model pins, with full dependency locks under `scripts/local_rig/` and `scripts/local_parts/`. `uv.lock` and `web/package-lock.json` own app dependency resolution. Keep related documentation current when those contracts change.
+- `scripts/bootstrap.py` owns core pins; the local rig/parts bootstraps and adapters own their isolated model pins, with full dependency locks under `scripts/local_rig/` and `scripts/local_parts/`. The optional hair tool is self-contained in `.agents/skills/3d-assets/scripts/hair/`, including its installer and lock. `uv.lock` and `web/package-lock.json` own app dependency resolution. Keep related documentation current when those contracts change.
 - Web build: `npm --prefix web ci`, then `npm --prefix web run build`. Keep the esbuild setup compatible with checkout paths containing `#`.
 
 ## Runtime invariants

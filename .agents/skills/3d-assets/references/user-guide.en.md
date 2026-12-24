@@ -16,6 +16,7 @@ Generate props, buildings and characters or edit existing models, with rigging, 
 | Generate human motion | **Kimodo-SOMA-RP-v1.1** | Selected **only when you say “use Kimodo.”** Generates local text-conditioned motion for an already rigged humanoid, followed by Blender refinement. |
 | Edit geometry, materials, rigs or motion | **Blender** | Default local editor. Supports custom motion, clip edits/merging and task-appropriate `idle`, `walk`, `run` presets. |
 | Separate semantic parts | **GeoSAM2** | Install when needed. The agent supplies names and points from inspected renders and reviews the separated result. |
+| Hair strands and wind video | **AnyHair** | Installed **only on request** (Windows). Turns an existing hair mesh into strands for a video of hair in the wind or an Unreal file. It is not real-time game hair. |
 | Prepare shape or motion references | Available **ImageGen**, optional **video generation** (Muse Video by default, Grok Imagine as fallback) | Images inform shape/poses; video informs sequence/timing. Name a tool to choose it. Generated video is not automatically converted to 3D motion. |
 | Validate a project or preview on the web | **Godot / Three.js** | Use for relevant destination-project checks or requested web previews. Neither is required on every job. |
 
@@ -48,6 +49,8 @@ These are **supported capabilities**, not a claim that everything is installed o
 > `$3d-assets` Use Tripo to create an explorer character, rig it, then use Kimodo for a greeting. Refine it in Blender and show a web comparison.
 
 > `$3d-assets` Edit only this character's attack. Preserve the other motions and deliver them together in one GLB.
+
+> `$3d-assets` Make a video of this character's ponytail blowing in the wind.
 
 > `$3d-assets` Briefly check available models and GPU/CPU limits on this host. Do not install or generate anything.
 
