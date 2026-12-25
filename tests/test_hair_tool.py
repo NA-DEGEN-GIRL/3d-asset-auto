@@ -1,9 +1,10 @@
-"""Optional hair tool in the skill folder: pins, platform refusal and reuse of a previewed simulation.
+"""Optional hair tool in the skill folder: pins, setup per platform and reuse of a previewed simulation.
 
-Blender, AnyHair and ffmpeg are replaced, so nothing is installed, simulated or rendered here.
+Blender, AnyHair, compilers and ffmpeg are replaced, so nothing is installed, simulated or rendered here.
 """
 
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -22,17 +23,46 @@ def hair():
 
 def test_lock_pins_the_declared_release(hair, monkeypatch):
     first, digest = hair.LOCK.read_text(encoding="utf-8").splitlines()[:2]
-    assert f"/v{hair.VERSION}/anyhair-{hair.VERSION}-" in first
+    assert f"/v{hair.VERSION}/anyhair-{hair.VERSION}-" in first and "sys_platform == 'win32'" in first
     assert "--hash=sha256:" in digest
     monkeypatch.delenv("ASSET_AUTO_ROOT", raising=False)
     assert hair.runtime_root() == ROOT
 
 
-def test_setup_refuses_hosts_without_a_release(hair, monkeypatch, tmp_path):
+def test_setup_refuses_unsupported_hosts(hair, monkeypatch, tmp_path):
     monkeypatch.setattr(hair.platform, "machine", lambda: "aarch64")
     monkeypatch.setattr(hair.subprocess, "run", lambda *a, **k: pytest.fail("must not install"))
-    with pytest.raises(SystemExit, match="Windows x64 only"):
+    with pytest.raises(SystemExit, match="Windows and Linux on x64 only"):
         hair.setup(tmp_path)
+
+
+@pytest.mark.parametrize("system", ["Windows", "Linux"])
+def test_setup_builds_the_pinned_source_only_on_linux(hair, monkeypatch, tmp_path, system):
+    source, commands = tmp_path / ".runtime/anyhair/source", []
+
+    def child(command, **options):
+        commands.append(" ".join(command))
+        if "checkout" in command:
+            (source / "native/src").mkdir(parents=True)
+            (source / "native/src/precision_internal.hpp").write_text("#pragma once\n", encoding="utf-8")
+        if "build.py" in command:
+            assert options["cwd"] == source
+            assert "<climits>" in (source / "native/src/precision_internal.hpp").read_text(encoding="utf-8")
+            (source / "dist").mkdir()
+            (source / "dist" / f"anyhair-{hair.VERSION}-py3-none-linux_x86_64.whl").touch()
+
+    monkeypatch.setattr(hair.platform, "system", lambda: system)
+    monkeypatch.setattr(hair.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(hair.shutil, "which", lambda name: name)
+    monkeypatch.setattr(hair.subprocess, "run", child)
+    monkeypatch.setattr(hair.subprocess, "check_output", lambda command: json.dumps(
+        {"ok": True, "native": {"available": True}, "anyhair": hair.VERSION, "python": "3.13"}))
+    hair.setup(tmp_path)
+    built = [command for command in commands if "build.py --with-cli" in command or "linux_x86_64.whl" in command]
+    assert len(built) == (2 if system == "Linux" else 0)
+    assert any(hair.COMMIT in command for command in commands) == (system == "Linux")
+    record = json.loads((tmp_path / ".runtime/installed/anyhair.json").read_text(encoding="utf-8"))
+    assert record["version"] == hair.VERSION
 
 
 def test_full_render_reuses_the_previewed_motion(hair, monkeypatch, tmp_path):
@@ -52,6 +82,9 @@ def test_full_render_reuses_the_previewed_motion(hair, monkeypatch, tmp_path):
 
     monkeypatch.setenv("ASSET_AUTO_ROOT", str(tmp_path))
     monkeypatch.setattr(hair, "run", blender)
+    monkeypatch.setattr(hair, "apply_process_resources", lambda root: None)  # Leave the test process alone.
+    monkeypatch.setattr(hair, "blender_threads", lambda root: None)
+    monkeypatch.setattr(hair, "child_env", lambda root, runtime: None)
     monkeypatch.setattr(hair, "executable", lambda root, kind: "blender")
     monkeypatch.setattr(hair.subprocess, "run", child)
     monkeypatch.setattr(hair.shutil, "which", lambda name: name)

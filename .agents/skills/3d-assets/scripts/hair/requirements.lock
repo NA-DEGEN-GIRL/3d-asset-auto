@@ -1,4 +1,4 @@
-anyhair @ https://github.com/baitouwuya/any-hair/releases/download/v1.4.0/anyhair-1.4.0-py3-none-win_amd64.whl \
+anyhair @ https://github.com/baitouwuya/any-hair/releases/download/v1.4.0/anyhair-1.4.0-py3-none-win_amd64.whl ; sys_platform == 'win32' \
     --hash=sha256:9872b620a875f97fbd4e5f240bb133336654fb95ea76723f004df30b304bd5b2
 numpy==2.5.5 \
     --hash=sha256:08f1b9abf1707fa89c125aaa17e78389c063fb20ce37a141b47821e996f4a1db \

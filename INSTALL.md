@@ -9,7 +9,7 @@ Install one shared runtime checkout, then point the agent skill or an optional M
 | Default core | Python environment, trellis.cpp CUDA bundle, F16 models, Blender | Reference image → TRELLIS.2 → Blender processing → local render review → GLB |
 | Local rigging, on demand | Isolated SkinTokens environment and checkpoints | Learned skeleton/weight prediction on the current mesh; no API key |
 | Local parts, on demand | Isolated GeoSAM2 environment and checkpoint | Agent-observed point prompts → learned mesh part masks; no API key |
-| Hair strands, on demand | Isolated AnyHair environment (Windows x64) | Strands and wind video from an existing hair mesh; [setup and limits](.agents/skills/3d-assets/references/hair.md) |
+| Hair strands, on demand | Isolated AnyHair environment (Windows or Linux x64) | Strands and wind video from an existing hair mesh; [setup and limits](.agents/skills/3d-assets/references/hair.md) |
 | Local editing and animation | Existing Blender | Trusted scripts for object/rig/weight/material edits and custom motion; compatible clip merging; no extra model download |
 | Local motion presets | Existing Blender and a completed rig | Procedural idle/walk/run with actual bone mapping; other clips preserved |
 | Explicit Kimodo motion | Isolated Linux/WSL CUDA environment, motion model and local text encoder | User-selected learned humanoid motion on an existing rig; preserved clips and separate target-quality review |

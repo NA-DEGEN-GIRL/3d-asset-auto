@@ -16,12 +16,15 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from asset_auto.resources import apply_process_resources, blender_threads, child_env
 from asset_auto.runtime_execution import run
 from asset_auto.settings import executable
 
 HERE = Path(__file__).resolve().parent
-LOCK = HERE / "requirements-windows.lock"
+LOCK = HERE / "requirements.lock"
 VERSION = "1.4.0"
+REPOSITORY = "https://github.com/baitouwuya/any-hair.git"
+COMMIT = "8edde729fe47e86cb53c173b3b06459c679e54f5"  # Tag v1.4.0
 FPS = 24
 PREVIEW_STEP = 12
 # Degrees around the character, from its front towards its own left.
@@ -34,13 +37,31 @@ def runtime_root():
 
 
 def hair_python(root):
-    return root / ".runtime" / "anyhair" / ".venv" / "Scripts" / "python.exe"
+    return root / ".runtime" / "anyhair" / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+def build_linux_wheel(python, source):
+    """Compile the same release; upstream's build script supports Linux but no Linux wheel is published."""
+    if not shutil.which("git") or not (shutil.which("clang++") or shutil.which("g++")):
+        raise SystemExit("Building AnyHair on Linux needs git and g++ or clang++.")
+    source.mkdir(parents=True, exist_ok=True)
+    for command in (["init", "-q"], ["config", "remote.origin.url", REPOSITORY],
+                    ["sparse-checkout", "set", "--no-cone", "/addon/", "/anyhair/", "/native/", "/build.py",
+                     "/LICENSE"],  # The rest of the repository is hundreds of megabytes of media.
+                    ["fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", COMMIT],
+                    ["checkout", "-q", "--force", COMMIT]):
+        subprocess.run(["git", "-C", str(source), *command], check=True)
+    header = source / "native" / "src" / "precision_internal.hpp"
+    header.write_text("#include <climits>  // UINT_MAX; GCC does not provide it through the includes below.\n"
+                      + header.read_text(encoding="utf-8"), encoding="utf-8")
+    subprocess.run([str(python), "build.py", "--with-cli"], cwd=source, check=True)
+    return next((source / "dist").glob(f"anyhair-{VERSION}-*.whl"))
 
 
 def setup(root):
     """Install the hash-pinned release into its own environment; rerunning repairs it."""
-    if os.name != "nt" or platform.machine().upper() not in ("AMD64", "X86_64"):
-        raise SystemExit("AnyHair setup here supports Windows x64 only; upstream publishes no Linux build.")
+    if platform.system() not in ("Windows", "Linux") or platform.machine().upper() not in ("AMD64", "X86_64"):
+        raise SystemExit("AnyHair setup here supports Windows and Linux on x64 only.")
     uv = shutil.which("uv")
     if not uv:
         raise SystemExit("Install uv first; see INSTALL.md.")
@@ -48,15 +69,19 @@ def setup(root):
     subprocess.run([uv, "venv", "--python", "3.13", "--allow-existing", str(python.parents[1])], check=True)
     subprocess.run([uv, "pip", "sync", "--python", str(python), "--require-hashes", "--only-binary", ":all:",
                     str(LOCK)], check=True)
+    if platform.system() == "Linux":
+        wheel = build_linux_wheel(python, root / ".runtime" / "anyhair" / "source")
+        subprocess.run([uv, "pip", "install", "--python", str(python), "--no-deps", str(wheel)], check=True)
     check = json.loads(subprocess.check_output([str(python), "-m", "anyhair", "doctor", "--json"]))
     if not check["ok"] or not check["native"]["available"] or check["anyhair"] != VERSION:
         raise SystemExit(f"AnyHair installed but its self-check failed: {json.dumps(check)[:600]}")
-    record = {"backend": "anyhair", "version": VERSION, "license": "Apache-2.0", "python": check["python"],
-              "requirements_sha256": hashlib.sha256(LOCK.read_bytes()).hexdigest()}
+    record = {"backend": "anyhair", "version": VERSION, "source_commit": COMMIT, "license": "Apache-2.0",
+              "python": check["python"], "requirements_sha256": hashlib.sha256(LOCK.read_bytes()).hexdigest()}
     path = root / ".runtime" / "installed" / "anyhair.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({**record, "command": str(python.with_name("anyhair.exe"))}, indent=2))
+    command = python.with_name("anyhair.exe" if os.name == "nt" else "anyhair")
+    print(json.dumps({**record, "command": str(command)}, indent=2))
 
 
 def wind(root, args):
@@ -79,6 +104,7 @@ def wind(root, args):
               "front_axis": args.front_axis, "facing": facing, "strength": args.strength, "fps": FPS,
               "blows_towards": [-math.sin(source), math.cos(source)], "seconds": args.seconds}
     look = {"size": args.size, "views": args.views, "samples": args.samples,
+            "threads": blender_threads(root) or 0,
             "step": PREVIEW_STEP if args.preview else 1}
     (cache / "shot.json").write_text(json.dumps({**motion, **look}, indent=2), encoding="utf-8")
 
@@ -89,7 +115,7 @@ def wind(root, args):
 
     def strands(stage):
         subprocess.run([str(python), "-X", "utf8", str(HERE / "strands.py"), stage, str(cache), str(hair)],
-                       check=True)
+                       env=child_env(root, "blender"), check=True)
 
     # The full render reuses a preview's simulation unless something that affects motion changed.
     motion["inputs"] = [[str(path), hashlib.sha256(path.read_bytes()).hexdigest()] for path in (hair, body)]
@@ -148,11 +174,12 @@ def main(argv=None):
     film.add_argument("--seconds", type=float, default=8.0)
     film.add_argument("--size", type=int, default=720, help="pixels per view")
     film.add_argument("--views", nargs="+", choices=["front", "back"], default=["front", "back"])
-    film.add_argument("--samples", type=int, default=64)
+    film.add_argument("--samples", type=int, help="default 64, or 16 when the host policy renders on the CPU")
     film.add_argument("--preview", action="store_true",
                       help=f"render every {PREVIEW_STEP}th frame to a sheet; the full run then reuses the motion")
     args = parser.parse_args(argv)
     root = runtime_root()
+    apply_process_resources(root)  # Compiling and simulating also stay within the host's CPU policy.
     setup(root) if args.command == "setup" else wind(root, args)
 
 

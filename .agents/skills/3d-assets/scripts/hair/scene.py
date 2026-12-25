@@ -5,6 +5,7 @@ blender -b -P scene.py -- prepare|render CACHE BODY FRAMES
 
 import json
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -138,9 +139,14 @@ def render(cache, frames, shot):
     curves, color = strand_object(scene, data, scale)
     tint_scalp(scene, data["scalp"] + grid["offset"], data["scalp_faces"], color * 0.75, scale)
 
-    scene.render.engine = "BLENDER_EEVEE_NEXT"
-    scene.eevee.taa_render_samples = shot["samples"]
-    scene.render.hair_type = "STRIP"
+    if os.environ.get("ASSET_AUTO_BLENDER_CPU") == "1":  # Set when the host policy keeps Blender off its GPUs.
+        scene.render.engine, scene.cycles.device = "CYCLES", "CPU"
+        scene.cycles.samples, scene.cycles.use_denoising = shot["samples"] or 16, True
+        scene.cycles_curves.shape = "RIBBONS"
+    else:
+        scene.render.engine = "BLENDER_EEVEE_NEXT"
+        scene.eevee.taa_render_samples = shot["samples"] or 64
+        scene.render.hair_type = "STRIP"
     scene.render.resolution_x = scene.render.resolution_y = shot["size"]
     scene.render.image_settings.file_format = "PNG"
     scene.view_settings.view_transform = "Standard"

@@ -29,7 +29,7 @@ def solve(cache, hair, shot):
 
     # AnyHair's STANDARD density; its own default is the heavier 64,000-strand HERO.
     config = {"front_axis": shot["front_axis"], "auto_budget": False, "strand_count": 42000,
-              "points_per_strand": 28}
+              "points_per_strand": 28, "thread_count": shot["threads"]}
     groom = solve_groom_mesh(load_mesh(hair), config, full_fields=False)
     offsets, guides = groom.curves["offsets"], np.asarray(groom.curves["groom_guide"]).ravel()
     first = int(np.count_nonzero(guides))  # Guides lead the array; the rendered strands follow.

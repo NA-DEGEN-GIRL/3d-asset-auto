@@ -2,13 +2,13 @@
 
 Use this only when the user asks for hair strands, a groom, hair cards or hair moving in the wind. It turns an existing polygon hair mesh into strands with [AnyHair](https://github.com/baitouwuya/any-hair) 1.4.0 (Apache-2.0). It does not generate hair from an image; make the hair mesh first. Do not install it for ordinary character or hair work.
 
-Everything it needs lives in [`scripts/hair/`](../scripts/hair/): the installer, the hash-pinned [dependency lock](../scripts/hair/requirements-windows.lock) and the wind tool. Run it from the runtime root on the Windows x64 host that has the files. Upstream publishes no Linux build, and the Windows bridge does not route this script.
+Everything it needs lives in [`scripts/hair/`](../scripts/hair/): the installer, the hash-pinned [dependency lock](../scripts/hair/requirements.lock) and the wind tool. Run it from the runtime root on the Windows or Linux x64 host that has the files; the Windows bridge does not route this script.
 
 ```sh
 uv run --no-sync python .agents/skills/3d-assets/scripts/hair/hair.py setup
 ```
 
-Setup installs into `.runtime/anyhair/`, separate from the app environment, and prints the path of the `anyhair` command. The Blender add-on is not installed: it needs Blender 5.3 or later. AnyHair's native library is not code-signed.
+Setup installs into `.runtime/anyhair/`, separate from the app environment, and prints the path of the `anyhair` command. Windows gets the published wheel. Upstream publishes none for Linux, so setup compiles the same release from its pinned commit, which needs `git` and `g++` or `clang++` and takes about two minutes. The wind tool also needs `ffmpeg` on PATH. The Blender add-on is not installed: it needs Blender 5.3 or later. AnyHair's native library is not code-signed.
 
 ## Pick the output
 
@@ -32,7 +32,9 @@ For direct `anyhair` commands:
 uv run --no-sync python .agents/skills/3d-assets/scripts/hair/hair.py wind HAIR.glb --body BODY.glb --out OUT --preview
 ```
 
-`--preview` writes only `OUT/sheet.png`, with one frame every half second. Inspect it, adjust, then repeat the same command without `--preview` for `OUT/wind.mp4`. The full run reuses the preview's motion unless an input or motion option changed. A six-second shot took about six minutes for the preview and six more for the video on a 12-thread desktop.
+`--preview` writes only `OUT/sheet.png`, with one frame every half second. Inspect it, adjust, then repeat the same command without `--preview` for `OUT/wind.mp4`. The full run reuses the preview's motion unless an input or motion option changed. A six-second shot took about six minutes for the preview and six more for the video on a 12-thread desktop with a GPU.
+
+When the host's [resource policy](../../../../docs/RESOURCES.en.md) keeps Blender off the GPU, the render uses Cycles on the CPU instead of EEVEE, within the policy's cores and threads. The motion is the same, but hair looks darker with stronger shadows, so do not mix shots from both kinds of host. With 8 threads on a server, a six-second preview took about 2.5 minutes and the video about 15.
 
 | Option | Meaning |
 | --- | --- |
@@ -42,7 +44,7 @@ uv run --no-sync python .agents/skills/3d-assets/scripts/hair/hair.py wind HAIR.
 | `--lower-arms LEFT RIGHT` | Upper-arm bones to lower on a T-posed body |
 | `--hide PREFIX...` | Body objects to leave out, such as bare feet under shoes |
 | `--wind-from`, `--strength`, `--seconds` | Default `front-right`, `1.0`, `8`. The shot goes from breeze to gust to calm |
-| `--size`, `--views`, `--samples` | Default 720 pixels per view, front and back, 64 samples |
+| `--size`, `--views`, `--samples` | Default 720 pixels per view, front and back, 64 samples (16 denoised samples on the CPU) |
 
 Example for easy-rpg character C, whose hair files are relative to the head bone:
 
