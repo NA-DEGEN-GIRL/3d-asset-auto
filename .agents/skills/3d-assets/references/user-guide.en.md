@@ -17,7 +17,7 @@ Generate props, buildings and characters or edit existing models, with rigging, 
 | Edit geometry, materials, rigs or motion | **Blender** | Default local editor. Supports custom motion, clip edits/merging and task-appropriate `idle`, `walk`, `run` presets. |
 | Separate semantic parts | **GeoSAM2** | Install when needed. The agent supplies names and points from inspected renders and reviews the separated result. |
 | Hair strands and wind video | **AnyHair** | Installed **only on request** (Windows or Linux). Turns an existing hair mesh into strands for a video of hair in the wind or an Unreal file. It is not real-time game hair. |
-| Prepare shape or motion references | Available **ImageGen**, optional **video generation** (Muse Video by default, Grok Imagine as fallback) | Images inform shape/poses; video informs sequence/timing. Name a tool to choose it. Generated video is not automatically converted to 3D motion. |
+| Prepare shape or motion references | Available **ImageGen**, optional **video generation** (`hub-videogen` skill: Muse Video or Grok Imagine) | Images inform shape/poses; video informs sequence/timing. Name a tool to choose it. Generated video is not automatically converted to 3D motion. |
 | Validate a project or preview on the web | **Godot / Three.js** | Use for relevant destination-project checks or requested web previews. Neither is required on every job. |
 
 These are **supported capabilities**, not a claim that everything is installed or inference-tested on your host. Ask `Check which tools are available in this environment` for a read-only distinction between installation and verified execution.

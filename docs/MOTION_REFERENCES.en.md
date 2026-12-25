@@ -24,28 +24,21 @@ Record event correspondence between reference and target times. If duration or s
 
 ## Video generation
 
-This is the **only place that selects a video tool**, shared by motion references in `3d-assets` and effect references in `game-vfx`. The already registered `llm-router` MCP runs the request; this runtime carries no video-generation code or MCP of its own. It is not a required dependency.
+Make video for motion references in `3d-assets` and effect references in `game-vfx` with the **`hub-videogen` skill from [AI Account Hub](https://github.com/NA-DEGEN-GIRL/ai-account-hub)**. Follow that skill for tool and account choice, opening/intermediate/closing images, job keys, status checks and recovery; do not copy its rules here. This runtime carries no video-generation code or MCP of its own, and the skill is not a required dependency.
 
-| Order | Tool | When |
-| --- | --- | --- |
-| Default | `llm_muse_video` (Muse Video 2) | Every request that names no tool |
-| Fallback | `llm_grok_video` (Grok Imagine) | Once, when Muse is unavailable or is **confirmed** to have failed without a clip |
-| Named | The tool the user named | Use only that tool; on failure report it instead of switching |
+Add the following to the request.
 
-- Choose **one unique `idempotencyKey` per request** and record it with the task before calling. A fallback uses a new key.
-- **A timeout, lost connection, `running` or `unknown` is not a failure.** Look up the same key with `llm_video_status`. Requesting again or falling back on an uncertain outcome can pay twice.
-- Confirmed failures that allow the fallback are a missing tool, CLI, login or access, `failed_not_submitted`, or an explicit refusal by the provider. An unsatisfying clip is not a fallback case; decide whether to revise the prompt for another take within the authorized count.
-- Both tools use subscription allowance or paid billing and send the input images to their vendor. Honor no-upload and cost limits. Do not reconfirm the same authorized scope each time.
-- **Set opening, intermediate and closing frames (Muse):** list the frame images in `referenceImages` in order, with roles such as `Opening frame`, `State at about 5 seconds` and `Last frame`. Put the times and the motion between them in the prompt too: `Open directly on @Image1 … reaching the state in @Image2 around 5 seconds … ending on @Image3`. This follows [Meta's prompting guide](https://dev.meta.ai/docs/skills/muse-video-2-guide.md), which treats states and times as guidance, not exact constraints. Keep aspect ratio, camera and background consistent across the images, then check the frames at those moments and look for an unwanted cut into the ending.
-- The Grok tool has dedicated `firstFramePath`, `lastFramePath` and `keyframes` inputs. That alone does not select Grok. If a Muse result misses a required frame, propose it to the user as an alternative. Their accuracy has not been compared here.
-- Pass images as **absolute paths on the machine running the MCP server**, each with a role. In prompts Muse counts from `@Image1` and Grok from `<IMAGE_0>`; rewrite the tags when the tool changes. Check the current tool schema for durations and shapes.
-- For motion studies ask for a fixed camera, a readable background and one continuous shot.
+- **Shots for motion studies:** ask in the prompt for a fixed camera, a readable background and one continuous shot. Set the duration and aspect ratio to suit the motion and source image instead of relying on defaults. For motion shorter than the automatic route's minimum, request that minimum and state when the action starts and ends.
+- **Frame images:** when using several, keep their aspect ratio, camera and background consistent. Requested states and times are not exact locks, so check the frames at those moments and look for an unwanted cut into the ending.
+- **Cost and uploads:** requests use subscription allowance or paid billing and send the input images to the provider. Honor no-upload and cost limits, and do not reconfirm the same authorized scope. A new take because the clip is unsatisfying also stays within the authorized count.
 
-If the session has no `llm-router`, say so and continue with existing material, or check whether an installed CLI exposes a video tool and apply the same rules. Do not install or register an MCP server unasked.
+If the skill is not installed but the Account Hub MCP is connected, read the same instructions from the `account-hub://skills/hub-videogen/SKILL.md` resource. If neither is present, a Muse or Grok session may use its own built-in video tool, following that tool's instructions and the limits above. Otherwise, or if the skill allows no available route, say so and continue with existing material. Do not work around it with another router or CLI, or install or register an MCP server unasked.
+
+If the user names a video tool the skill does not cover, use only that tool and report a failure instead of switching. Without the skill, too, never resubmit after a timeout or unclear result; check the original job.
 
 ## Preserve outputs and inspect frames
 
-`ok: true` from `llm_video_status` only means the lookup worked. Use a clip only when `success: true` and `status: "completed"` accompany a `videoPath`. The router deletes files after its retention period, so **copy the clip into local work**, verify that it decodes, and keep its SHA256, source image/prompt, the tool used, `nonce` and `idempotencyKey`. Do not regenerate a completed video because a later metadata write failed.
+Use a clip only when it meets the skill's completion conditions. The Hub deletes files after its retention period, so **copy the clip into local work**, verify that it decodes, and keep its SHA256, source image/prompt, the tool and route used, and the job key. Record the key before submitting, or the returned job ID when a built-in tool has no key. Do not regenerate a completed video because a later metadata write failed.
 
 When available, FFprobe/FFmpeg can read actual duration, frame rate and timestamps and extract review frames. These examples read an existing video; prepare the output directory first.
 
@@ -60,7 +53,9 @@ Record accepted/rejected intervals and reasons, source-to-target time mapping, a
 
 ## Recorded scope
 
-On 2026-12-21 `llm_muse_video` completed requests with a reference image on this repository's Windows host in about 80–120 seconds each. The one inspected clip was 960×720 at 24 FPS for 4 seconds. Two clips told to use the image as the starting view opened on nearly the same pose and framing; one whose prompt described a new backdrop changed the background and shadow. This does not verify content quality or the Grok fallback.
+On 2026-12-25, on this repository's Windows host, one `video_generate` request to Account Hub 0.13.0 used a character render as the opening image for a 4-second 1:1 hop. Automatic selection used Muse, which finished in about 90 seconds; the result was 720×720 at 24 FPS with 96 frames. The first frame closely matched the opening image, and the extracted frames showed crouch, takeoff, peak, landing and recovery in order without a cut. They also showed an unrequested floor shadow, a body twist and a long crouch hold. The switch to Grok and multiple frame images were not tested.
+
+On 2026-12-21 `llm_muse_video`, from the `llm-router` used at the time, completed requests with a reference image on the same host in about 80–120 seconds each. The one inspected clip was 960×720 at 24 FPS for 4 seconds. Two clips told to use the image as the starting view opened on nearly the same pose and framing; one whose prompt described a new backdrop changed the background and shadow. This does not verify content quality or the Grok fallback.
 
 On 2026-09-15, Windows Grok Build 1.0.30 completed one headless `image_to_video` call using an actual character render for an archery reference. The request was six seconds; the result was 24 FPS, 145 frames and approximately 6.04 seconds. These observations are not output guarantees for every version.
 

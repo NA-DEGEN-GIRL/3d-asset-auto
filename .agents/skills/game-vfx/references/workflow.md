@@ -26,7 +26,7 @@ These are diagnostic examples, not requirements for every style. For forceful ef
 
 ## Image and temporal references
 
-Use supplied or existing references when sufficient. ImageGen can establish shape, palette and material; authorized video generation can clarify acceleration, secondary motion and event order. Follow the shared [video generation](../../../../docs/MOTION_REFERENCES.en.md#video-generation) rules for the default tool, fallback, inputs, cost and recovery. A reference-generation request is not permission for unlimited variants or paid retries.
+Use supplied or existing references when sufficient. ImageGen can establish shape, palette and material; authorized video generation can clarify acceleration, secondary motion and event order. Follow the shared [video generation](../../../../docs/MOTION_REFERENCES.en.md#video-generation) guidance, which hands the request to the `hub-videogen` skill. A reference-generation request is not permission for unlimited variants or paid retries.
 
 Prepare adequate references per effect. A combined mood board may establish a common style, but it cannot demonstrate each effect's temporal behavior. Inspect the actual returned media and reject unintended shape changes, reversed causal order, inconsistent scale or implausible contacts. Generated frames are design candidates, not captured 3D trajectories or proof of realizable physics.
 

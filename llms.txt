@@ -18,7 +18,7 @@ Human guides are available in [English](README.en.md) and [한국어](README.md)
 - [Blender editing and clips](docs/BLENDER.en.md): Trusted local scripts for object/custom motion, rig/weight/material changes, compatible clip merging, animation preservation and checkpoint recovery.
 - [Kimodo text motion](docs/KIMODO.en.md): Explicitly selected humanoid work prioritizes reference review, rig checks, Kimodo drafts, Blender finishing and final comparison; observed mapping, clip preservation, pinned setup and recovery.
 - [Usage and quality](docs/QUALITY.en.md): Purpose-based functional criteria, representation limits, playback contracts, optional final-GLB motion assessment, critical frames and scoped evidence.
-- [Image and video motion references](docs/MOTION_REFERENCES.en.md): Initial design for complex/creative clips, video tool selection through llm-router (Muse default, Grok fallback), safe retries, timestamped frame review and selective Blender application; not automatic motion capture.
+- [Image and video motion references](docs/MOTION_REFERENCES.en.md): Initial design for complex/creative clips, optional video generation through the `hub-videogen` skill, timestamped frame review and selective Blender application; not automatic motion capture.
 - [Surface diagnosis and finishing](docs/FINISHING.en.md): Locate the first damaged processing stage, distinguish seams/holes/fragments, and reuse a repair workflow only under matching conditions.
 - [Clip preservation comparison](docs/BLENDER.en.md#editing-one-clip-and-comparing-preservation): Read-only `compare-animations` / `compare_asset_animations`, declared clip edits, exact time/channel/model differences and limits of preservation evidence.
 
