@@ -97,7 +97,7 @@ def capabilities(root):
         "authentication_verified": False,
         "explicit_selection_required": True,
         "paid": True,
-        "model": "v3.1-20260211",
+        "model": TripoOptions().model,
         "default_max_credits": TripoOptions().max_credits,
     }
     result["multiview_generation"] = result["providers"]["local"] or result["providers"]["tripo"]

@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import shutil
 import struct
 import subprocess
-import uuid
 from pathlib import Path
 
 from filelock import FileLock
@@ -36,14 +36,28 @@ def run_logged(command, log, timeout=900, cwd=None, *, runtime=None):
         raise RuntimeError(f"Process failed ({result.returncode}); log: {log}\n{tail}")
 
 
-def validate_glb(path):
+def validate_glb(path, *, self_contained=False):
+    """Header, length and readable scene JSON. A service result must also carry its own buffers and images."""
     with path.open("rb") as stream:
-        header = stream.read(12)
-    if len(header) != 12:
-        raise ValueError("Truncated GLB")
-    magic, version, length = struct.unpack("<4sII", header)
-    if magic != b"glTF" or version != 2 or length != path.stat().st_size:
-        raise ValueError("Invalid GLB 2.0 header or length")
+        header = stream.read(20)
+        if len(header) != 20:
+            raise ValueError("Truncated GLB")
+        magic, version, length, size, kind = struct.unpack("<4sIII4s", header)
+        if magic != b"glTF" or version != 2 or length != path.stat().st_size:
+            raise ValueError("Invalid GLB 2.0 header or length")
+        if kind != b"JSON" or 20 + size > length:
+            raise ValueError("Invalid GLB scene chunk")
+        try:
+            document = json.loads(stream.read(size))
+        except ValueError:
+            raise ValueError("Unreadable GLB scene") from None
+    if not isinstance(document, dict):
+        raise ValueError("Unreadable GLB scene")  # noqa: TRY004 - malformed file data, not argument type
+    if self_contained and any(
+        "uri" in item and not str(item["uri"]).startswith("data:")
+        for key in ("buffers", "images") for item in document.get(key) or []
+    ):
+        raise ValueError("The GLB refers to files outside itself")
 
 
 def input_path(root, value, suffixes):
@@ -361,9 +375,16 @@ def prepare_segmentation(root, asset_id, revision):
     source, parent, digest = completed_source(root, asset_id, revision)
     if parent.get("inspection", {}).get("rigging", {}).get("armatures") or parent.get("inspection", {}).get("animations", {}).get("count"):
         raise ValueError("Prepare segmentation from the preserved static revision, before rigging or animation")
-    out = root / ".work" / "segment-contexts" / uuid.uuid4().hex
-    out.mkdir(parents=True)
-    result = prepare_views(root, source, out)
+    # One folder per revision, so asking again continues the recorded job or returns the finished pictures.
+    base, attempt = (root / ".work" / "segment-contexts").resolve(), 1
+    while True:
+        out = base / (f"{asset_id}-{revision}" + (f"-{attempt}" if attempt > 1 else ""))
+        out.mkdir(parents=True, exist_ok=True)
+        with FileLock(out / "prepare.lock", timeout=0):
+            result = prepare_views(root, source, out)
+        if result is not None:
+            break
+        attempt += 1
     return result | {"source_asset_id": asset_id, "source_revision": revision, "source_sha256": digest}
 
 
@@ -400,6 +421,10 @@ def finish_postprocess(root, request, revision, out, *, resume=False):
         spec = AssetSpec.model_validate(parent["spec"])
         budget = request.triangle_budget or parent["inspection"]["triangle_budget"]
         spec.triangle_budget = budget
+        if request.provider == "tripo" and request.operation in ("segment", "smartsegment") and not request.triangle_budget:
+            # Reducing each part on its own would open gaps along the cuts, so the split model may be a little larger.
+            budget = max(budget, 2 * (parent["inspection"].get("triangles") or 0))
+            spec.triangle_budget = budget
         character = request.operation in ("rig", "animate")
         worker_request = {
             "operation": "import", "source": str(out / processing.get("generated_file", "generated.glb")), "output": str(out),
@@ -450,6 +475,11 @@ def finish_postprocess(root, request, revision, out, *, resume=False):
                 report.setdefault("animation_quality", {})["dense_ground_checks"] = processing["ground_checks"]
             write_json(out / "inspection.json", report)
         if request.operation in ("segment", "smartsegment"):
+            before, after = parent["inspection"].get("triangles"), report.get("triangles")
+            if request.provider == "local" and before and after != before:
+                # Splitting only regroups faces, and unclassified ones stay as their own part.
+                report["errors"].append(f"Segmentation returned {after} triangles for a model of {before}")
+                report["passed"] = False
             report["segmentation"] = {
                 "provider": request.provider, "model": processing.get("model", processing.get("backend")),
                 "parts": len(report["parts"]),

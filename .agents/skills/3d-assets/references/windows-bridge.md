@@ -6,7 +6,7 @@
 
 ## 래퍼가 라우팅하는 이유
 
-`scripts/assetctl.py`는 기본적으로 같은 머신의 연결된 런타임 체크아웃을 실행한다. 자신보다 네 단계 위의 체크아웃을 찾아 `<root>/.venv/bin/python -m asset_auto.cli`를 실행한다(Windows에서는 `.venv/Scripts/python.exe`). 설치된 환경, 즉 Python 환경과 Blender, TRELLIS 도구, 모델 가중치, WSL 학습 백엔드, 개인 키는 모두 그 체크아웃에 남는다. 스킬 폴더만 다른 프로젝트로 복사하면 지침은 따라오지만 그 환경은 따라오지 않는다. 네이티브 Linux 런타임은 래퍼가 그대로 지원하며(`<root>/.venv/bin/python`), 복사가 아니라 자체 `uv sync`와 도구·모델 설치가 필요하다.
+`scripts/assetctl.py`는 기본적으로 같은 머신의 연결된 런타임 체크아웃을 실행한다. 자신보다 네 단계 위의 체크아웃을 찾아 `<root>/.venv/bin/python -m asset_auto.cli`를 실행한다(Windows에서는 `.venv/Scripts/python.exe`). 설치된 환경, 즉 Python 환경과 Blender, `comfy-bridge` 연결 설정, 개인 키는 모두 그 머신에 남는다. 스킬 폴더만 다른 프로젝트로 복사하면 지침은 따라오지만 그 환경은 따라오지 않는다. 네이티브 Linux 런타임은 래퍼가 그대로 지원하며(`<root>/.venv/bin/python`), 복사가 아니라 자체 `uv sync`, Blender, `comfy-bridge` 설치가 필요하다.
 
 Windows 머신에 이미 동작하는 체크아웃이 있다면, 등록된 브리지로 같은 명령을 그쪽에서 실행할 수 있다.
 
@@ -35,7 +35,7 @@ Windows 경로를 선택했을 때의 설정 오류는 파일과 수정 방법�
 - 이 스킬을 활성화했지만 비공개(모드 600)·같은 사용자 소유·비심볼릭 파일이 아닌 디스크립터
 - 없거나, 상대 경로이거나, 디스크립터 폴더 밖이거나, 심볼릭 링크이거나, 비공개·같은 사용자 소유가 아닌 클라이언트
 
-디스크립터가 정상적으로 파싱되지만 이 스킬을 나열하지 않으면 오류가 아니다. 래퍼는 로컬 런타임을 실행한다. 하나의 디스크립터가 여러 스킬을 담당하는 방식이기 때문이다. 설치 프로그램이 원격의 네이티브 `~/.codex/skills/3d-assets` 설치를 보존할 때도 같은 방식으로 이 스킬이 목록에서 빠진다. 디스크립터가 아예 없을 때도 로컬 동작을 그대로 유지한다. Linux에서는 `<root>/.venv/bin/python -m asset_auto.cli`이며, 자체 `uv sync`와 도구·모델 설치가 필요하다. 클라이언트 자체가 실패하면 그 메시지와 종료 코드를 그대로 돌려준다.
+디스크립터가 정상적으로 파싱되지만 이 스킬을 나열하지 않으면 오류가 아니다. 래퍼는 로컬 런타임을 실행한다. 하나의 디스크립터가 여러 스킬을 담당하는 방식이기 때문이다. 설치 프로그램이 원격의 네이티브 `~/.codex/skills/3d-assets` 설치를 보존할 때도 같은 방식으로 이 스킬이 목록에서 빠진다. 디스크립터가 아예 없을 때도 로컬 동작을 그대로 유지한다. Linux에서는 `<root>/.venv/bin/python -m asset_auto.cli`이며, 자체 `uv sync`, Blender, `comfy-bridge` 설치가 필요하다. 클라이언트 자체가 실패하면 그 메시지와 종료 코드를 그대로 돌려준다.
 
 ## 브리지 클라이언트 프로토콜
 
@@ -69,9 +69,9 @@ python3 <client> --connection <connection.json> fetch 3d-assets runtime:/.assets
 
 요청 안의 상대 경로는 JSON 파일이 있는 폴더가 아니라 Windows 런타임 루트 기준으로 해석되며, `run`은 그 루트를 바꿀 수 없다.
 
-## 두 개의 작업 계층
+## 작업 번호 구분
 
-브리지 job ID와 런타임 자체의 job ID는 서로 다른 객체다.
+이 문서의 브리지 job ID와 런타임 자체의 job ID는 서로 다른 객체다. `comfy-bridge`의 작업 번호는 또 다른 것으로, 리비전의 `comfy-bridge.json`에 `request_id`로 남는다.
 
 - `run`은 브리지 job ID를 돌려준다. 클라이언트는 `--wait`까지 폴링하고, `complete`면 작업의 `stdout`/`stderr`를 출력하며 스킬의 종료 코드를 반환한다. `failed`/`interrupted`면 작업 레코드를 출력하고 1로 끝난다.
 - 클라이언트는 작업자에게 연락하기 전에 브리지 디렉터리의 `requests/<request-id>.json`에 요청을 기록하고 stderr에 `Skill bridge request: <id>`를 출력한다. 작업자는 같은 ID의 동일 재시도에 같은 작업을 돌려주고, 같은 ID의 다른 명령은 거부한다.
@@ -106,12 +106,12 @@ python3 "$CLIENT" fetch 3d-assets runtime:/.assets/oak-chest/<revision>/manifest
 
 ## 가져온 뒤의 검토
 
-판단하기 전에 산출물과 사이드카를 함께 가져온다. `asset.glb`와 `manifest.json`, `inspection.json`, 렌더 PNG, 해당되면 `usage.json`을 받는다. `fetch`가 SHA-256을 검증하므로 해시에 묶인 검사(매니페스트 해시, `verify`)는 로컬 사본에도 그대로 적용된다. 시각 검토는 가져온 이미지를 실제로 확인해야 성립한다. 전송 성공, 뷰어 드로우, 수치 통과는 시각 승인이 아니다.
+판단하기 전에 산출물과 사이드카를 함께 가져온다. `asset.glb`와 `manifest.json`, `inspection.json`, 렌더 PNG, 해당되면 `usage.json`을 받는다. `fetch`가 SHA-256을 검증하므로 해시에 묶인 검사(매니페스트 해시)는 로컬 사본에도 그대로 적용된다. 시각 검토는 가져온 이미지를 실제로 확인해야 성립한다. 전송 성공, 뷰어 드로우, 수치 통과는 시각 승인이 아니다.
 
 ## Windows 호스트에 남는 것
 
-- 런타임 체크아웃, 그 Python 환경, Blender, TRELLIS 도구, 모델 가중치, WSL 학습 백엔드
-- provider 자격 증명(Tripo 자격 증명, Hugging Face 토큰)은 이 호스트에 남고 업로드되지 않는다. 전송 디스크립터는 의도된 예외로, 설치 프로그램이 원격 계정에 만들므로 그곳에서 모드 600을 유지하고 요청·로그·대화로 복사하지 않는다
+- 런타임 체크아웃, 그 Python 환경, Blender, `comfy-bridge`와 그 게이트웨이 설정. 추론 모델은 게이트웨이에 있다
+- Tripo 자격 증명과 `comfy-bridge` 토큰은 이 호스트에 남고 업로드되지 않는다. 전송 디스크립터는 의도된 예외로, 설치 프로그램이 원격 계정에 만들므로 그곳에서 모드 600을 유지하고 요청·로그·대화로 복사하지 않는다
 - GPU당 하나의 공유 런타임 루트: GPU 잠금이 루트별이므로 브리지가 병렬 루트를 만들면 안 된다
 
 ## 이 경로가 바꾸지 않는 것
@@ -133,7 +133,7 @@ python3 "$CLIENT" fetch 3d-assets runtime:/.assets/oak-chest/<revision>/manifest
 ## 유지보수 계약
 
 - 래퍼는 얇게 유지한다. 디스크립터 탐색·검증과 인자 전달만 담당하고, 경로 변환·요청 재작성·request ID 생성·provider 로직·비밀 처리는 넣지 않는다.
-- CLI 명령이 늘어도 인자를 그대로 전달하므로 래퍼는 바꿀 필요가 없다. 다만 작업자의 스킬별 허용 명령 목록에 새 명령을 넣지 않으면 `run`이 거부한다.
+- CLI 명령이 늘어도 인자를 그대로 전달하므로 래퍼는 바꿀 필요가 없다. 다만 작업자의 스킬별 허용 명령 목록에 새 명령을 넣지 않으면 `run`이 거부한다. 2026-12에 생긴 `generate-plan`, `resume-generate`, `motion-plan`, `motion`, `resume-motion`이 목록에 있는지 확인한다. 목록은 이 저장소 밖의 작업자 설정이다.
 - Windows 판정은 런타임을 소유한 호스트에서 로컬 경로가 우선하게 하고, 클라이언트가 같은 래퍼를 원격에서 실행할 때의 재귀를 막는다.
 - 클라이언트 프로토콜이 바뀌면 이 문서의 두 언어판과 래퍼를 함께 고치고, 디스크립터의 `client`·`enabled_skills` 키는 안정적으로 유지한다.
 - `tests/test_skill_bridge_routing.py`가 탐색 순서, 설정 오류, 파일 신뢰 검사(소유자·모드·심볼릭·형제 경로), 스킬 활성화 조건, Windows 우회, 대체 없는 오류를 mocked subprocess, 주입된 플랫폼·환경, mocked POSIX 메타데이터로 고정한다.

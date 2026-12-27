@@ -58,13 +58,13 @@ To delegate installation, provide the repository URL and ask:
 | Clip preservation comparison | `compare-animations` compares time, interpolation, transforms and model data; no Blender required |
 | Purpose-based assessment | Optional `assess`: usage/playback contracts, loop/activity checks, critical moments from multiple views and missing coverage |
 | Part segmentation | Through comfy-bridge: named parts from agent-selected points (GeoSAM2) or an automatic split by shape → review of each part |
-| Explicit Tripo processing | Paid biped rigging, motion presets and beta semantic segmentation |
+| Explicit Tripo processing | On requests such as “rig it with Tripo” or “split it with Tripo”: paid rigging (bipeds, quadrupeds and more), motion presets, segmentation and texturing, also for locally made models |
 | Revisions and delivery | Preserved parents, editable Blend, self-contained GLB, five overview PNGs and inspection/provenance records |
 | Optional project adapters | Godot import/mesh/material/collision checks; requested Three.js preview with orbit, zoom, wireframe, revision selection and downloads |
 | Separate `game-vfx` skill | Blender noise/lightning-path authoring, reusable ice clips, fire/ice/lightning Three.js playback and requested web previews |
 | Agent access | CLI, linked personal skill and optional stdio MCP |
 
-`process` motion presets are procedural. `motion` matches leg length and ankle height only; fingers, tool contact, intersections and loops need the agent's review and correction. General automatic retarget solvers, automatic retopology and texture rebaking are not implemented. Several input directions are supported through comfy-bridge and Tripo. Inspect actual geometry, part boundaries, materials and motion; retain unclassified faces.
+`process` motion presets are procedural. `motion` matches leg length and ankle and hip height only; fingers, tool contact, intersections and loops need the agent's review and correction. General automatic retarget solvers, automatic retopology and texture rebaking are not implemented. Several input directions are supported through comfy-bridge and Tripo. Inspect actual geometry, part boundaries, materials and motion; retain unclassified faces.
 
 Numerical checks, visual review and engine/browser checks provide different evidence. An importer or renderer succeeding does not prove useful game motion or artistic quality.
 
@@ -82,7 +82,7 @@ After a scoped clip edit, [compare preservation](docs/BLENDER.en.md#editing-one-
 
 Follow [INSTALL.md](INSTALL.md) on a new machine. The default installation is **the Python environment, Blender and a comfy-bridge connected to your gateway**; no AI model is downloaded to this computer. Godot, Node.js and the web build are optional.
 
-An explicitly selected Tripo-only installation needs Python, Blender and a key, without comfy-bridge. Images are uploaded to Tripo and credits are charged. An explicit standard-generation request covers one generation per requested asset without repeated credit approval. The estimated cost is 30 credits and the default estimate guard is 100; see the dated estimate and spending limits in the [Tripo guide](docs/TRIPO.en.md).
+An explicitly selected Tripo-only installation needs Python, Blender and a key, without comfy-bridge. Images are uploaded to Tripo and credits are charged. An explicit standard-generation request covers one generation per requested asset without repeated credit approval. The estimated cost is 40 credits and the default estimate guard is 100; see the dated estimate and spending limits in the [Tripo guide](docs/TRIPO.en.md).
 
 Prepare `.work/asset.json` from the [quick-start example](QUICKSTART.en.md), then run from the runtime root:
 

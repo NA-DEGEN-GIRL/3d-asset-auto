@@ -28,10 +28,10 @@ def build_server(root):
 
     @server.tool()
     def apply_motion(request: dict) -> dict:
-        """Put human motion from a video (GEM-X), a text prompt (Kimodo) or an earlier bridge job on an existing rig.
+        """Put human motion from a video (GEM-X), a text prompt (Kimodo), a transition or an earlier bridge job on an existing rig.
 
         Runs through comfy-bridge and keeps other clips in a new revision. The result is a draft to review and change;
-        authoring the motion directly is an equal alternative.
+        authoring the motion directly is an equal alternative, and a method the user names is binding.
         """
         return jobs.submit(root, "motion", request)
 
@@ -84,14 +84,14 @@ def build_server(root):
 
     @server.tool()
     def tripo_process_plan(spec: dict) -> dict:
-        """Read-only plan for explicit Tripo rig, animation or semantic segmentation of an exact revision."""
+        """Read-only plan for explicit Tripo rig, animate, segment, smartsegment or texture work on an exact revision."""
         from .pipeline import postprocess_plan
 
         return postprocess_plan(root, jobs.processing_request(spec, tripo_only=True))
 
     @server.tool()
     def process_tripo_asset(request: dict) -> dict:
-        """Submit requested rig/animate/segment processing; creates a new revision, default credit guard 100."""
+        """Submit paid Tripo processing the user asked for: rig, animate, segment, smartsegment or texture. Creates a new revision; default credit guard 100."""
         return jobs.submit(root, "tripo-process", request)
 
     @server.tool()
@@ -101,14 +101,14 @@ def build_server(root):
 
     @server.tool()
     def process_plan(spec: dict) -> dict:
-        """Read-only rig/animate/segment plan. Local by default; Tripo requires explicit provider selection."""
+        """Read-only processing plan. Local rig/animate/segment by default; provider tripo, also for smartsegment/texture, only when the user names it."""
         from .pipeline import postprocess_plan
 
         return postprocess_plan(root, jobs.processing_request(spec))
 
     @server.tool()
     def process_asset(request: dict) -> dict:
-        """Submit rig/animate/segment processing of an exact revision. Rig and segment run through comfy-bridge by default."""
+        """Submit rig/animate/segment processing of an exact revision. Rig and segment run through comfy-bridge by default, or on paid Tripo with provider tripo when the user names it."""
         return jobs.submit(root, "process", request)
 
     @server.tool()

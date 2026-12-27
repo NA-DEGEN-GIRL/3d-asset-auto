@@ -58,6 +58,7 @@ class FakeProvider:
         self.available = balance
         self.states = iter(states)
         self.create_error = create_error
+        self.found = None
         self.calls = []
 
     def balance(self):
@@ -69,11 +70,16 @@ class FakeProvider:
         return "private-token-" + path.stem
 
     def create(self, mode, payload):
+        saved = read_json(self.folder / "tripo.json")
+        assert saved["state"] == "submitting" and payload.pop("external_task_id") == saved["external_task_id"]
         self.calls.append(("create", mode, payload))
-        assert read_json(self.folder / "tripo.json")["state"] == "submitting"
         if self.create_error:
             raise self.create_error
         return {"task_id": "known-task-123"}
+
+    def find(self, external_id, submitted_at):
+        self.calls.append(("find", external_id))
+        return self.found
 
     def task(self, task_id):
         self.calls.append(("task", task_id))
@@ -120,13 +126,13 @@ def test_tripo_is_explicit_and_local_remains_default():
     assert views.provider == "local" and views.engine == "trellis" and views.tripo is None
 
 
-@pytest.mark.parametrize("options", [{}, {"tripo": None}, {"tripo": {}}, {"tripo": {"model": "v3.1-20260211"}}])
+@pytest.mark.parametrize("options", [{}, {"tripo": None}, {"tripo": {}}, {"tripo": {"model": "v3.5-20261108"}}])
 def test_explicit_tripo_defaults_to_standard_budget_and_records_it(tmp_path, reference, options):
     spec = spec_for(**options)
     proposed = tripo.plan(tmp_path, spec)
     assert proposed["max_credits"] == 100 and proposed["within_budget"]
-    assert proposed["estimated_credits"] == 30
-    assert spec.model_dump()["tripo"] == {"model": "v3.1-20260211", "max_credits": 100}
+    assert proposed["estimated_credits"] == 40
+    assert spec.model_dump()["tripo"] == {"model": "v3.5-20261108", "max_credits": 100}
     out = tmp_path / "revision"
     client = FakeProvider(out)
     record = tripo.generate(tmp_path, spec, out, client=client)
@@ -210,15 +216,18 @@ def test_plan_is_read_only_and_does_not_require_credentials(tmp_path, reference,
 
     monkeypatch.setattr(tripo, "TripoClient", denied)
     before = set(tmp_path.rglob("*"))
-    proposed = tripo.plan(tmp_path, spec_for(tripo={"max_credits": 29}))
-    assert proposed["estimated_credits"] == 30
+    proposed = tripo.plan(tmp_path, spec_for(tripo={"max_credits": 39}))
+    assert proposed["estimated_credits"] == 40
     assert proposed["within_budget"] is False
-    assert proposed["model"] == "v3.1-20260211"
+    assert proposed["model"] == "v3.5-20261108"
+    # A smaller user budget still has the previous model.
+    cheaper = tripo.plan(tmp_path, spec_for(tripo={"max_credits": 39, "model": "v3.1-20260211"}))
+    assert cheaper["estimated_credits"] == 30 and cheaper["within_budget"] is True
     assert proposed["mode"] == "image-to-model"
     assert set(tmp_path.rglob("*")) == before
 
 
-@pytest.mark.parametrize("budget,balance,expected", [(29, 100, []), (30, 29, [("balance",)])])
+@pytest.mark.parametrize("budget,balance,expected", [(39, 100, []), (40, 39, [("balance",)])])
 def test_spending_guards_prevent_uploads_and_paid_submission(tmp_path, reference, budget, balance, expected):
     out = tmp_path / "revision"
     client = FakeProvider(out, balance=balance)
@@ -243,7 +252,7 @@ def test_named_multiview_payload_and_local_provenance(tmp_path, reference):
         {view: "private-token-reference-" + view} for view in ("front", "left", "back", "right")
     ]
     assert "input" not in payload
-    assert payload["model"] == "v3.1-20260211"
+    assert payload["model"] == "v3.5-20261108"
     assert payload["texture_quality"] == payload["geometry_quality"] == "standard"
     assert payload["texture"] and payload["pbr"]
     assert payload["model_seed"] == payload["texture_seed"] == spec.seed
@@ -471,9 +480,78 @@ def test_authenticated_api_redirect_is_refused_without_exposing_key():
 def test_generate_parts_disables_texture_and_omits_incompatible_options(tmp_path, reference):
     spec = spec_for(tripo={"generate_parts": True})
     proposed = tripo.plan(tmp_path, spec)
-    assert proposed["estimated_credits"] == 40
+    assert proposed["estimated_credits"] == 60
+    assert tripo.estimate(spec_for(tripo={"generate_parts": True, "model": "v3.1-20260211"})) == 40
     payload = tripo.payload_for(spec, proposed)
     assert payload["generate_parts"] is True and payload["texture"] is False and payload["pbr"] is False
     assert "quad" not in payload and "smart_low_poly" not in payload and "texture_seed" not in payload
     assert spec.model_dump()["tripo"]["generate_parts"] is True
     assert "generate_parts" not in spec_for().model_dump()["tripo"]
+
+
+def http_error(status, body):
+    return urllib.error.HTTPError("https://openapi.tripo3d.ai/v3/x", status, "x", {}, io.BytesIO(body))
+
+
+@pytest.mark.parametrize("status,body,rejected", [
+    (400, b'{"code":2015,"message":"private vendor text"}', True),
+    (403, b'{"code":2010,"message":"Insufficient balance"}', True),
+    (429, b'{"code":2000,"message":"limit"}', True),
+    # Not a documented refusal: a gateway page, an unknown code or a server error leaves the outcome open.
+    (403, b"<html>blocked</html>", False), (400, b'{"code":9999}', False), (500, b'{"code":1000}', False), (400, b"[]", False),
+])
+def test_only_a_documented_refusal_counts_as_not_submitted(status, body, rejected):
+    client = client_with_openers(api=FakeOpener(error=http_error(status, body)))
+    with pytest.raises(tripo.TripoError, match=f"HTTP {status}") as caught:
+        client.request("POST", "/generation/image-to-model", {"input": "token"})
+    assert isinstance(caught.value, tripo.TripoRejected) is rejected
+    assert "private vendor text" not in str(caught.value)
+
+
+def test_refused_generation_reports_the_cause_and_is_not_called_unknown(tmp_path, reference):
+    out = tmp_path / "revision"
+    client = FakeProvider(out, create_error=tripo.TripoRejected("HTTP 403 (code 2010: insufficient balance)", 2010))
+    with pytest.raises(tripo.TripoError, match="insufficient balance.*nothing was charged"):
+        tripo.generate(tmp_path, spec_for(), out, client=client)
+    assert read_json(out / "tripo.json")["state"] == "rejected"
+    with pytest.raises(tripo.TripoError, match="No Tripo task was created"):
+        tripo.generate(tmp_path, spec_for(), out, resume=True, client=client)
+    assert sum(call[0] == "create" for call in client.calls) == 1
+
+
+def test_a_result_with_external_files_or_no_scene_is_not_accepted(tmp_path):
+    from asset_auto.pipeline import validate_glb
+
+    for scene, message in ((b'{"images":[{"uri":"../secret.png"}]} ', "outside itself"), (b"not json", "Unreadable")):
+        path = tmp_path / "result.glb"
+        path.write_bytes(struct.pack("<4sIII4s", b"glTF", 2, 20 + len(scene), len(scene), b"JSON") + scene)
+        with pytest.raises(ValueError, match=message):
+            validate_glb(path, self_contained=True)
+    path.write_bytes(struct.pack("<4sII", b"glTF", 2, 12))
+    with pytest.raises(ValueError, match="Truncated"):
+        validate_glb(path)
+
+
+def test_a_task_whose_answer_was_lost_is_found_by_its_own_id(tmp_path, reference):
+    out = tmp_path / "revision"
+    client = FakeProvider(out, create_error=TimeoutError())
+    with pytest.raises(tripo.TripoError, match="outcome is unknown"):
+        tripo.generate(tmp_path, spec_for(), out, client=client)
+    known = read_json(out / "tripo.json")["external_task_id"]
+    with pytest.raises(tripo.TripoError, match=f"external ID {known}.*Do not start a new paid request"):
+        tripo.generate(tmp_path, spec_for(), out, resume=True, client=client)
+    client.found = "found-task-9"
+    record = tripo.generate(tmp_path, spec_for(), out, resume=True, client=client)
+    assert record["task_id"] == "found-task-9" and record["state"] == "success"
+    assert sum(call[0] == "create" for call in client.calls) == 1
+
+
+def test_task_history_is_searched_by_time_and_page():
+    pages = [{"items": [{"task_id": "other", "external_task_id": "x"}, {"task_id": "untagged"}], "has_more": True, "next_cursor": "p2"},
+             {"items": [{"task_id": "ours", "external_task_id": "mine"}], "has_more": False, "next_cursor": None}]
+    client = object.__new__(tripo.TripoClient)
+    seen = []
+    client.request = lambda method, path, query=None: seen.append((method, path, dict(query))) or pages[len(seen) - 1]
+    assert client.find("mine", "2026-12-27T08:00:00.123456+00:00") == "ours"
+    assert [call[:2] for call in seen] == [("GET", "/account/usage/history")] * 2
+    assert seen[0][2]["start_time"] == "2026-12-27T07:50:00+00:00" and seen[1][2]["cursor"] == "p2"

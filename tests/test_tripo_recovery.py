@@ -18,6 +18,10 @@ def spec():
     )
 
 
+SCENE = b'{"asset":{"version":"2.0"}}  '
+GLB = struct.pack("<4sIII4s", b"glTF", 2, 20 + len(SCENE), len(SCENE), b"JSON") + SCENE
+
+
 def queue(root, job_id, operation, payload):
     write_json(
         jobs.job_dir(root, job_id) / "job.json",
@@ -26,7 +30,7 @@ def queue(root, job_id, operation, payload):
 
 
 def mock_blender(root, request, out):
-    (out / "asset.glb").write_bytes(struct.pack("<4sII", b"glTF", 2, 12))
+    (out / "asset.glb").write_bytes(GLB)
     (out / "source.blend").write_bytes(b"local source")
     write_json(out / "inspection.json", {"passed": True})
 
@@ -46,7 +50,7 @@ def test_failed_job_exposes_revision_and_resumes_without_new_paid_generation(tmp
             write_json(out / "tripo.json", {"task_id": "retained-task", "state": "waiting"})
             raise tripo.TripoError("Tripo is still processing; use resume-tripo")
         assert read_json(out / "tripo.json")["task_id"] == "retained-task"
-        (out / "generated.glb").write_bytes(struct.pack("<4sII", b"glTF", 2, 12))
+        (out / "generated.glb").write_bytes(GLB)
 
     monkeypatch.setattr(tripo, "generate", remote)
     monkeypatch.setattr(pipeline, "executable", lambda *args: "blender")

@@ -37,7 +37,7 @@ def test_real_stdio_handshake_and_tools(tmp_path):
             }})
             assert not planned.isError
             plan = json.loads(planned.content[0].text)
-            assert plan["estimated_credits"] == 30 and plan["max_credits"] == 100 and plan["within_budget"]
+            assert plan["estimated_credits"] == 40 and plan["max_credits"] == 100 and plan["within_budget"]
             # Omitted provider must use the local prompt workflow, before submitting a job.
             local = await session.call_tool("process_asset", {"request": {
                 "asset_id": "character", "revision": "r1", "operation": "segment",

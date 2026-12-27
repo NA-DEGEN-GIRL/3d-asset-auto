@@ -76,13 +76,13 @@ Read `.assets/jobs/JOB_ID/job.json`, `worker.log` and the revision's `comfy-brid
 
 `interrupted` means the worker disappeared; it does not resume automatically. A bridge job may still be running on the gateway, so continue its recorded ID with `resume-generate`, `resume-process` or `resume-motion` instead of submitting again.
 
-Tripo may continue remotely after a local interruption. Resume known tasks with `resume-tripo ASSET_ID REVISION --async`. With an unknown submission and no task ID, reconcile on the dashboard before another generation. See [recovery](TRIPO.en.md#interruption-and-recovery).
+Tripo may continue remotely after a local interruption. Resume known tasks with `resume-tripo ASSET_ID REVISION --async`. With an unknown submission and no task ID, the same command looks the task up by its recorded ID. If it is not found, try again after about 30 minutes or check the dashboard, and do not repeat `generate`. Files of a task that finished more than 7 days ago are gone. See [recovery](TRIPO.en.md#interruption-and-recovery).
 
 ## Tripo credential, balance, budget or input errors
 
 `tripo-plan SPEC` checks local inputs/estimates without a key. `tripo-balance` checks authentication/balance. Verify credential locations without printing secrets: `TRIPO_API_KEY`, default `.secrets/tripo_api_key`, or `TRIPO_API_KEY_FILE`.
 
-The guard is optional, default 100; standard generation is estimated at 30. If an agent repeatedly asks for a guard or renewed approval for explicitly requested standard work, reload the current skill. Respect a smaller user limit. Do not automatically raise it, top up credits, switch provider or resubmit on low balance. Inputs are PNG/JPEG up to 20 MB each. `image` and `views` are mutually exclusive; multiview requires front plus another direction. See [input/cost rules](TRIPO.en.md#inputs-and-cost-estimates).
+The guard is optional, default 100; standard generation is estimated at 40, or 30 with `v3.1-20260211`. If an agent repeatedly asks for a guard or renewed approval for explicitly requested standard work, reload the current skill. Respect a smaller user limit. Do not automatically raise it, top up credits, switch provider or resubmit on low balance. Inputs are PNG/JPEG up to 20 MB each. `image` and `views` are mutually exclusive; multiview requires front plus another direction. See [input/cost rules](TRIPO.en.md#inputs-and-cost-estimates).
 
 ## Unknown part or rejected armature
 
@@ -100,7 +100,7 @@ When a transferred motion looks wrong, check it step by step: `keep_posture` for
 
 The agent maps unknown bones from actual positions/hierarchy. Local presets need one armature, valid weights and positive uniform scale; walking/running need both thigh→shin→foot chains, while idle needs chest. Do not infer roles from numbers or invent replacement bones to hide a mismatch.
 
-Segmentation context binds the exact source and twelve view hashes. Re-prepare changed inputs. The agent chooses actual pixel points; the user need not draw masks. The error `point is on the context background` means a point missed the model. Retain unclassified faces and report budget excess without automatic decimation. Successful inference with missing/misclassified parts is still a failed semantic review.
+Segmentation context binds the exact source and twelve view hashes. Re-prepare changed inputs. The agent chooses actual pixel points; the user need not draw masks. The error `point is on the context background` means a point missed the model; correct it in a new `process` request, because `resume-process` keeps the saved points. Retain unclassified faces and report budget excess without automatic decimation. Successful inference with missing/misclassified parts is still a failed semantic review.
 
 For a rejected Tripo rig check, inspect the actual front and `rig_forward_axis`; +Z is only a default. Provider +X conversion is specific to Tripo. Resume the saved incomplete processing child with `resume-process`; never automatically retry an unknown remote submission. See [processing recovery](CHARACTERS.en.md#records-and-recovery).
 

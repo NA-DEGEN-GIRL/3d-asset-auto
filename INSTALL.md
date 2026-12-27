@@ -80,7 +80,7 @@ Configure `TRIPO_API_KEY` in the process environment or put only the key in the 
 
 Read [docs/TRIPO.en.md](docs/TRIPO.en.md) for supported PNG/JPEG inputs, single-image/multiview specs, `tripo-plan`, read-only balance verification and charged submission. `doctor` cannot prove the key is valid or the account has credit. A missing `comfy-bridge` does not block explicitly selected Tripo, but Blender is still needed for output processing and render review. An existing default installation can add credentials without reinstalling its tools.
 
-An explicit request to generate with Tripo covers one standard generation per requested asset. The optional `tripo.max_credits` defaults to 100; standard generation is estimated at 30 credits. Do not pause for a separate credit confirmation within that scope. Honor a smaller user limit and keep unrequested paid retries, upgrades and variants outside the default scope.
+An explicit request to generate with Tripo covers one standard generation per requested asset. The optional `tripo.max_credits` defaults to 100; standard generation is estimated at 40 credits. Do not pause for a separate credit confirmation within that scope. Honor a smaller user limit and keep unrequested paid retries, upgrades and variants outside the default scope.
 
 The same Tripo-only installation supports explicitly selected Tripo rigging, preset animation and semantic segmentation of completed revisions, including TRELLIS/import assets. Read [docs/TRIPO.en.md](docs/TRIPO.en.md#rigging-animation-and-segmentation) for paid processing and [docs/CHARACTERS.en.md](docs/CHARACTERS.en.md) for shared review/import rules. This cloud option does not use `comfy-bridge`.
 

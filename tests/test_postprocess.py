@@ -86,7 +86,7 @@ def test_explicit_processing_defaults_to_100_credit_budget(operation):
     request = PostprocessRequest(asset_id="test-character", revision="r1", operation=operation, provider="tripo")
     assert request.max_credits == 100
     assert request.provider == "tripo"
-    assert request.rig_type == "biped"
+    assert request.rig_type is None and request.rig_model is None  # The plan resolves them.
     assert request.rig_forward_axis == "+z"
     assert request.animation == "walk"
     assert request.animate_in_place is True
@@ -96,8 +96,18 @@ def test_explicit_processing_defaults_to_100_credit_budget(operation):
     "changes",
     [
         {"max_credits": 0}, {"max_credits": -1}, {"max_credits": 100001}, {"max_credits": 1.5},
-        {"max_credits": None}, {"provider": "trellis"}, {"operation": "guess"}, {"animation": "jump"},
-        {"rig_type": "quadruped"}, {"rig_model": "latest"}, {"segmentation_granularity": "unlimited"},
+        {"max_credits": None}, {"provider": "trellis"}, {"operation": "guess"}, {"animation": "Jump!"},
+        {"rig_type": "dragon"}, {"rig_type": "quadruped", "rig_model": "v1.0-20240301"}, {"rig_model": "latest"},
+        {"rig_type": "avian", "rig_spec": "unity"}, {"rig_spec": "vrm", "rig_model": "v1.0-20240301"},
+        {"operation": "animate", "provider": "local", "animation": "jump"},
+        {"provider": "local", "rig_type": "quadruped"}, {"provider": "local", "rig_spec": "mixamo"},
+        {"operation": "segment", "segmentation_mode": "color"},
+        {"operation": "segment", "segmentation_prompt": "lid", "segmentation_reference": "a.png"},
+        {"operation": "segment", "provider": "local", "segmentation_granularity": "detailed"},
+        {"operation": "segment", "provider": "local", "split_by_connectivity": False},
+        {"operation": "segment", "provider": "local", "segmentation_view": 3},
+        {"operation": "texture", "texture_model": "S-v1.0-20261209"}, {"operation": "texture", "texture_model": "v2.5-20250123"},
+        {"operation": "texture", "texture_text": "wood", "texture_reference": "a.png"}, {"segmentation_granularity": "unlimited"},
         {"triangle_budget": 11}, {"revision": "../parent"}, {"api_key": "forbidden-test-value"},
         {"rig_forward_axis": "+y"}, {"rig_forward_axis": "unknown"},
     ],
@@ -200,6 +210,8 @@ class FakeProcessingProvider:
         self.calls = []
         self.create_error = None
         self.download_error = None
+        self.expired = set()
+        self.found = None
 
     def balance(self):
         self.calls.append(("balance",))
@@ -218,9 +230,11 @@ class FakeProcessingProvider:
         name = {"/animations/rig-check": "rig-check", "/animations/rig": "rig",
                 "/animations/retarget": "animate", "/mesh/segment": "segment",
                 "/mesh/smartsegment": "smartsegment", "/models/texture": "texture"}[endpoint]
-        self.calls.append(("create", name, payload))
         checkpoint = read_json(self.out / "postprocess-remote.json")
         stage = next(s for s in checkpoint["stages"] if s["name"] == name)
+        payload = dict(payload)
+        assert payload.pop("external_task_id") == stage["external_task_id"]
+        self.calls.append(("create", name, payload))
         assert stage["state"] == "submitting", "State must be durable before the paid POST"
         assert "task_id" not in stage
         if self.create_error:
@@ -229,6 +243,10 @@ class FakeProcessingProvider:
 
     def task(self, task_id):
         self.calls.append(("task", task_id))
+        if task_id in self.expired:
+            return {"status": "success", "files_expired": True}
+        if task_id == "parts-generation-1":
+            return {"status": "success", "files_expired": False, "output": {}}
         checkpoint = read_json(self.out / "postprocess-remote.json")
         stage = next(s for s in checkpoint["stages"] if s.get("task_id") == task_id)
         name = stage["name"]
@@ -241,6 +259,10 @@ class FakeProcessingProvider:
             else {"model_url": "https://cdn.example.com/mesh.glb?private=vendor-signature"}
         )
         return result
+
+    def find(self, external_id, submitted_at):
+        self.calls.append(("find", external_id))
+        return self.found
 
     def download(self, url, target):
         self.calls.append(("download",))
@@ -307,7 +329,7 @@ def test_rig_then_animation_uses_recorded_rig_id_without_reupload(tmp_path, sour
     assert rig_result["credits_consumed"] == 25
     assert rig_result["credits_fully_reported"] is True
     assert creates(rig_client, "rig")[0][2] == {
-        "input": "private-upload-token", "model": "v1.0-20240301", "rig_type": "biped",
+        "input": "private-upload-token", "model": "v3.0-20260909", "rig_type": "biped",
         "spec": "tripo", "out_format": "glb",
     }
     manifest["remote_processing"] = rig_result
@@ -317,8 +339,8 @@ def test_rig_then_animation_uses_recorded_rig_id_without_reupload(tmp_path, sour
     assert [c[1] for c in creates(animation_client)] == ["animate"]
     assert not any(c[0] == "upload" for c in animation_client.calls)
     assert creates(animation_client)[0][2] == {
-        "input": "known-rig-123", "animation": "preset:biped:run", "out_format": "glb",
-        "bake_animation": True, "export_with_geometry": True, "animate_in_place": True,
+        "input": "known-rig-123", "animation": "preset:run", "out_format": "glb",
+        "export_with_geometry": True, "animate_in_place": True,
     }
     assert animated["rig_task_id"] == "known-rig-123"
     assert animated["credits_consumed"] == 10
@@ -415,7 +437,7 @@ def test_ambiguous_processing_post_is_never_retried(tmp_path, source_asset):
     checkpoint = read_json(client.out / "postprocess-remote.json")
     assert checkpoint["stages"][0]["state"] == "submission_unknown"
     for resume in (True, False):
-        with pytest.raises(tripo.TripoError, match="unknown submission|resume"):
+        with pytest.raises(tripo.TripoError, match="Do not start a new paid request|resume"):
             process_source(tmp_path, source_asset, request, client, resume=resume)
     assert len(creates(client)) == 1
 
@@ -427,7 +449,7 @@ def test_killed_during_processing_post_cannot_be_treated_as_pending(tmp_path, so
     with pytest.raises(KeyboardInterrupt):
         process_source(tmp_path, source_asset, request, client)
     assert read_json(client.out / "postprocess-remote.json")["stages"][0]["state"] == "submitting"
-    with pytest.raises(tripo.TripoError, match="unknown submission"):
+    with pytest.raises(tripo.TripoError, match="Do not start a new paid request"):
         process_source(tmp_path, source_asset, request, client, resume=True)
     assert len(creates(client)) == 1
 
@@ -887,6 +909,8 @@ def test_pre_local_defaults_tripo_checkpoint_resumes_without_resubmission(tmp_pa
         "rig_forward_axis", "animation", "animate_in_place", "segmentation_granularity", "triangle_budget",
     }
     old_request = {key: value for key, value in request.model_dump().items() if key in legacy_fields}
+    old_request.update(rig_type="biped", rig_model="v1.0-20240301")  # The only choices those versions wrote.
+    request = PostprocessRequest.model_validate(old_request)
     if operation != "rig":
         old_request.pop("rig_forward_axis")
     old_binding = {"request": old_request, "source_rig_task_id": "original-rig-task" if operation == "animate" else None}
@@ -943,7 +967,12 @@ def test_segment_reference_image_and_connectivity_are_sent_and_bound(tmp_path, s
     }
     assert result["segmentation_reference"]["sha256"] == hashlib.sha256(PNG).hexdigest()
     assert "private-image-token" not in json.dumps(result)
-    reference.write_bytes(PNG + b"changed")
+    # Recovery needs only the copy kept with the task, and that copy may not change.
+    reference.unlink()
+    (client.out / "generated.glb").unlink()
+    assert process_source(tmp_path, source_asset, request, client, resume=True)["state"] == "success"
+    assert len(creates(client)) == 1
+    (client.out / "tripo-reference-ref.png").write_bytes(PNG + b"changed")
     with pytest.raises(tripo_process.TripoError, match="changed"):
         process_source(tmp_path, source_asset, request, client, resume=True)
 
@@ -953,7 +982,8 @@ def test_defaults_of_new_options_keep_existing_request_fingerprints():
                                                  "provider": "tripo"})
     values = request.model_dump(exclude={"segmentation_context", "segmentation_view", "segmentation_parts", "bone_map"})
     assert set(tripo_process.LATER_DEFAULTS) <= set(values)
-    assert all(values[key] == default for key, default in tripo_process.LATER_DEFAULTS.items())
+    # The texture model default moved on; its old value still marks requests recorded before the option existed.
+    assert {key for key, default in tripo_process.LATER_DEFAULTS.items() if values[key] != default} == {"texture_model"}
 
 
 def test_smart_segmentation_sends_hint_and_records_vendor_part_prompt(tmp_path, source_asset):
@@ -977,8 +1007,8 @@ def test_texture_uses_generation_task_and_its_reference_image(tmp_path, source_a
     assert tripo_process.plan(request, parent[1])["estimated_credits"] == 10
     result = process_source(tmp_path, parent, request, client)
     assert creates(client)[0][2] == {
-        "input": "parts-generation-1", "model": "v3.0-20250812", "texture_quality": "standard", "pbr": True,
-        "texture_alignment": "original_image", "texture_prompt": {"image": "private-image-token"},
+        "input": "parts-generation-1", "model": "v3.5-20260815", "texture_quality": "standard", "pbr": True,
+        "texture_alignment": "original_image", "delight": True, "texture_prompt": {"image": "private-image-token"},
     }
     assert [call[0] for call in client.calls if call[0].startswith("upload")] == ["upload-image"]
     assert result["texture_input"] == "generation_task"
@@ -1002,3 +1032,134 @@ def test_texture_of_a_processed_revision_uploads_its_glb(tmp_path, source_asset)
 def test_part_options_are_validated(changes):
     with pytest.raises(ValidationError):
         PostprocessRequest.model_validate({"asset_id": "a", "revision": "r", "provider": "tripo"} | changes)
+
+
+# ---- Current Tripo rigs, presets and refusals ----
+def test_other_body_types_are_rigged_and_animated_with_their_own_preset(tmp_path, source_asset):
+    directory, manifest = source_asset
+    client = FakeProcessingProvider(tmp_path / "rig", rig_type="quadruped")
+    rigged = process_source(tmp_path, source_asset, request_for(source_asset, rig_type="quadruped"), client)
+    assert creates(client, "rig")[0][2]["rig_type"] == "quadruped" and rigged["rig_type"] == "quadruped"
+    manifest["remote_processing"] = rigged
+    walk = FakeProcessingProvider(tmp_path / "walk")
+    process_source(tmp_path, (directory, manifest), request_for(source_asset, "animate"), walk)
+    assert creates(walk)[0][2]["animation"] == "preset:quadruped:walk"
+    jump = FakeProcessingProvider(tmp_path / "jump")
+    with pytest.raises(tripo.TripoError, match="no 'jump' preset.*available: walk"):
+        process_source(tmp_path, (directory, manifest), request_for(source_asset, "animate", animation="jump"), jump)
+    assert jump.calls == []
+
+
+def test_a_wrong_body_type_names_the_suggested_one_before_paying(tmp_path, source_asset):
+    client = FakeProcessingProvider(tmp_path / "rig", rig_type="quadruped")
+    with pytest.raises(tripo.TripoError, match="suggests rig_type quadruped, not biped; no paid rig task"):
+        process_source(tmp_path, source_asset, request_for(source_asset), client)
+    assert [c[1] for c in creates(client)] == ["rig-check"]
+
+
+def test_first_generation_rigs_keep_their_own_preset_names(source_asset):
+    rig = {"remote_processing": {"rig_task_id": "old", "rig_model": "v1.0-20240301", "rig_type": "biped"}}
+    plan = tripo_process.plan(request_for(source_asset, "animate", animation="wave_goodbye_01"), rig)
+    assert plan["animation_preset"] == "preset:biped:wave_goodbye_01" and plan["rig_model"] == "v1.0-20240301"
+    with pytest.raises(tripo.TripoError, match="keeps the parent's rig model"):
+        tripo_process.plan(request_for(source_asset, "animate", rig_model="v3.0-20260909"), rig)
+
+
+def test_bone_naming_and_large_models_are_decided_before_upload(tmp_path, source_asset):
+    client = FakeProcessingProvider(tmp_path / "rig")
+    process_source(tmp_path, source_asset, request_for(source_asset, rig_spec="unity"), client)
+    assert creates(client, "rig")[0][2]["spec"] == "unity"
+    source_asset[1]["inspection"]["triangles"] = 100_001
+    big = FakeProcessingProvider(tmp_path / "big")
+    with pytest.raises(ValueError, match="100,000 triangles"):
+        process_source(tmp_path, source_asset, request_for(source_asset), big)
+    assert big.calls == []
+
+
+def test_segmentation_text_and_color_mode_reach_the_request(tmp_path, source_asset):
+    client = FakeProcessingProvider(tmp_path / "segmented")
+    request = request_for(source_asset, "segment", segmentation_mode="color", segmentation_prompt="Split by paint color")
+    process_source(tmp_path, source_asset, request, client)
+    payload = creates(client)[0][2]
+    assert payload["segmentation_mode"] == "color" and payload["prompt"] == "Split by paint color"
+
+
+def test_a_refused_stage_is_submitted_once_more_only_by_resume(tmp_path, source_asset):
+    client = FakeProcessingProvider(tmp_path / "revision")
+    request = request_for(source_asset, "segment")
+    client.create_error = tripo.TripoRejected("HTTP 403 (code 2010: insufficient balance)", 2010)
+    with pytest.raises(tripo.TripoError, match="nothing was charged"):
+        process_source(tmp_path, source_asset, request, client)
+    record = read_json(client.out / "postprocess-remote.json")
+    assert record["state"] == "rejected" and record["stages"][0]["state"] == "pending"
+    client.create_error = None
+    assert process_source(tmp_path, source_asset, request, client, resume=True)["state"] == "success"
+    # The upload token may have run out meanwhile, so the same file is uploaded again.
+    assert len(creates(client)) == 2 and sum(c[0] == "upload" for c in client.calls) == 2
+
+
+def test_a_price_change_does_not_block_a_task_that_is_already_paid(tmp_path, source_asset, monkeypatch):
+    request = request_for(source_asset, "segment", max_credits=40)
+    client = FakeProcessingProvider(tmp_path / "revision", states={"segment": ["running", "success"]})
+    with pytest.raises(tripo.TripoError, match="still processing"):
+        process_source(tmp_path, source_asset, request, client, poll_timeout=0)
+    monkeypatch.setitem(tripo_process.STAGES, "segment", [("segment", "/mesh/segment", 55)])
+    result = process_source(tmp_path, source_asset, request, client, resume=True)
+    assert result["state"] == "success" and result["stages"][0]["estimated_credits"] == 40
+    assert len(creates(client)) == 1
+    fresh = FakeProcessingProvider(tmp_path / "fresh")
+    with pytest.raises(tripo.TripoError, match="exceeds max_credits"):
+        process_source(tmp_path, source_asset, request, fresh)
+    assert fresh.calls == []
+
+
+def test_a_deleted_generation_is_textured_from_the_local_model(tmp_path, source_asset):
+    directory, _ = source_asset
+    (directory / "reference-front.jpg").write_bytes(PNG)
+    parent = with_manifest(source_asset, remote_generation={"task_id": "parts-generation-1"})
+    client = FakeProcessingProvider(tmp_path / "textured")
+    client.expired.add("parts-generation-1")
+    result = process_source(tmp_path, parent, request_for(parent, "texture"), client)
+    payload = creates(client)[0][2]
+    assert payload["input"] == "private-upload-token" and payload["texture_prompt"] == {"image": "private-image-token"}
+    assert result["texture_input"] == "uploaded_glb" and result["source_generation_expired"] is True
+    assert "source_generation_task_id" not in result
+
+
+def test_a_result_deleted_by_the_vendor_is_explained(tmp_path, source_asset):
+    client = FakeProcessingProvider(tmp_path / "revision")
+    client.expired.add("known-segment-123")
+    with pytest.raises(tripo.TripoError, match="keeps results for 7 days"):
+        process_source(tmp_path, source_asset, request_for(source_asset, "segment"), client)
+    assert len(creates(client)) == 1
+
+
+def test_a_rig_whose_answer_was_lost_is_found_and_still_animates(tmp_path, source_asset):
+    client = FakeProcessingProvider(tmp_path / "rig")
+    submit = client.request
+
+    def lose_the_paid_answer(method, endpoint, payload):
+        client.create_error = TimeoutError() if endpoint == "/animations/rig" else None
+        return submit(method, endpoint, payload)
+
+    client.request = lose_the_paid_answer
+    with pytest.raises(tripo.TripoError, match="outcome is unknown"):
+        process_source(tmp_path, source_asset, request_for(source_asset), client)
+    client.found = "found-rig-7"
+    result = process_source(tmp_path, source_asset, request_for(source_asset), client, resume=True)
+    assert result["rig_task_id"] == "found-rig-7" and result["state"] == "success"
+    assert [c[1] for c in creates(client)] == ["rig-check", "rig"]
+
+
+def test_texture_without_any_guidance_stops_before_upload(tmp_path, source_asset):
+    client = FakeProcessingProvider(tmp_path / "textured")
+    with pytest.raises(ValueError, match="texture_reference or texture_text"):
+        process_source(tmp_path, source_asset, request_for(source_asset, "texture"), client)
+    assert client.calls == []
+
+
+def test_resume_without_any_checkpoint_says_nothing_was_sent(tmp_path, source_asset):
+    client = FakeProcessingProvider(tmp_path / "never-started")
+    with pytest.raises(tripo.TripoError, match="Nothing was sent"):
+        process_source(tmp_path, source_asset, request_for(source_asset), client, resume=True)
+    assert client.calls == []

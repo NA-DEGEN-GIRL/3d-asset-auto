@@ -11,7 +11,8 @@ from asset_auto import comfy_bridge, jobs, pipeline
 from asset_auto.models import DETAIL_TRIANGLE_BUDGETS, AssetSpec, EditRequest
 from asset_auto.store import Store, read_json, write_json
 
-GLB = struct.pack("<4sII", b"glTF", 2, 12)
+SCENE = b'{"asset":{"version":"2.0"}}  '
+GLB = struct.pack("<4sIII4s", b"glTF", 2, 20 + len(SCENE), len(SCENE), b"JSON") + SCENE
 
 
 class MockBridge:

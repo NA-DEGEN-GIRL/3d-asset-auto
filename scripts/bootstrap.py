@@ -1,6 +1,7 @@
-"""Install pinned portable tools and verified TRELLIS weights into .runtime.
+"""Install pinned portable tools into .runtime.
 
-Defaults to TRELLIS, its models and Blender. Godot is an optional component.
+Defaults to Blender, the only tool the usual workflow needs here. Godot is optional; TRELLIS and its weights serve
+only the older direct path, because local inference runs through comfy-bridge.
 Run with Python 3.11+; no admin access or global configuration changes.
 """
 

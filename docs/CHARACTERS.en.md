@@ -4,7 +4,7 @@
 
 Editing is chosen separately from generation and defaults to **local processing**. The agent picks static geometry, object motion, an existing rig, a SkinTokens draft or Blender scripts from the request and the model. This guide covers `process` rigging, presets and part segmentation. Human motion is in [Making human motion](MOTION.en.md); rig and weight edits and clip merging are in [Blender authoring](BLENDER.en.md).
 
-Use `provider: "tripo"` or the `tripo-process` command only when the user names Tripo. A failed job or an available key never switches providers. See [Tripo processing](TRIPO.en.md#rigging-animation-and-segmentation) for costs, orientation and recovery.
+Rigging, preset motion and segmentation can **also be done with Tripo**. It is paid and used only when the user says so, as in “rig it with Tripo” or “split it into parts with Tripo”, for a model from any source. The request then carries `provider: "tripo"`. A failed job or an available key never switches providers. Rigs for quadrupeds and other bodies, the available motions and the costs are in [Tripo processing](TRIPO.en.md#rigging-animation-and-segmentation).
 
 ## Inference runs in comfy-bridge
 
@@ -42,7 +42,7 @@ uv run --no-sync python -m asset_auto.cli process .work/rig.json --async
 uv run --no-sync python -m asset_auto.cli job JOB_ID
 ```
 
-SkinTokens accepts a model made of one mesh. For a model of several objects the runtime sends a joined copy and puts the returned skeleton and weights back on the original objects. Their names, separation and materials stay, and the result records `rigged_as_one_mesh`. Inspect skins, unweighted vertices, hierarchy and five actual overview renders for preserved silhouette/materials. Success is not automatic rig approval. Numeric `bone_...` names do not establish anatomy. Refine the draft with `blender-edit` when needed.
+SkinTokens accepts a model made of one mesh. For a model of several objects the runtime sends a joined copy and puts the returned skeleton and weights back on the original objects. Their names, separation and materials stay, and the result records `rigged_as_one_mesh`. Hidden objects are left out, and an object with modifiers takes its applied shape. Inspect skins, unweighted vertices, hierarchy and five actual overview renders for preserved silhouette/materials. Success is not automatic rig approval. Numeric `bone_...` names do not establish anatomy. Refine the draft with `blender-edit` when needed.
 
 ## Animation
 
@@ -127,7 +127,7 @@ The returned `context` is a hash-bound `.work/segment-contexts/.../context.json`
 }
 ```
 
-Save `.work/segment.json`, then use `process-plan` and `process --async`. Positive points include a region; negative points exclude it. Spread several points over each part: too few leave large areas unclassified, and a point on the background fails the job. Convert displayed coordinates back to the original image scale if needed. Changed source/context files require new preparation.
+Save `.work/segment.json`, then use `process-plan` and `process --async`. Positive points include a region; negative points exclude it. Spread several points over each part: too few leave large areas unclassified, and a point on the background fails the job with `point is on the context background`. To change points, send a **new** `process` request; `resume-process` keeps the saved points. Convert displayed coordinates back to the original image scale if needed. Running `prepare-segment` again for the same revision reuses the views already received. Changed source/context files require new preparation.
 
 Names are proposed semantics, not proof of correct segmentation. Retain uncertain faces in `unclassified`. This path preserves triangles, UVs, materials, normals and positions, reporting budget excess without automatic reduction. Inspect all overview and individual `part-previews.json` images for boundaries, overlap, missing regions and texture changes. Connectivity splits alone do not establish semantic parts.
 
@@ -150,7 +150,7 @@ When clothes or hair will be swapped, **generate the body, clothes and hair sepa
 
 1. **Body:** generate from a reference with a bald head, plain close-fitting underwear or a bodysuit, and the pose intended for rigging. If the character is already designed, edit that image this way while keeping its face, proportions and pose.
 2. **Clothes image:** dress the body image, then remove the body so only the clothes remain (an invisible mannequin). It should show no skin, with hollow neck, sleeve and hem openings.
-3. **Clothes and hair:** default local generation makes one garment per request. When the user selected Tripo, use [`generate_parts`](TRIPO.en.md#rigging-animation-and-segmentation) to receive the garments as parts, then apply `texture`. Make hair a separate model too.
+3. **Clothes and hair:** default local generation makes one garment per request. When the user selected Tripo, use [`generate_parts`](TRIPO.en.md#rigging-animation-and-segmentation) to receive the garments as parts, then apply `texture`. With v3.5 these two steps cost 60 + 20 = 80 credits, more than one standard generation, so do this only when the user asked for garments as parts or set a budget that covers it; otherwise state the cost first. Make hair a separate model too.
 4. **Fit:** image editing can move or enlarge the clothes, so align to 3D references (floor, arm axis, shoulders) instead of pixels. Move the outer surface and its lining together; pushing them separately makes them overlap or flicker.
 5. **Check:** transfer the body's weights to the clothes and look for clipping from several angles in the motions that will be used. Keep fully covered body faces separable so they can be hidden.
 

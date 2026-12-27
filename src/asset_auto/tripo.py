@@ -12,6 +12,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from .models import AssetSpec
@@ -19,19 +20,49 @@ from .store import now, read_json, write_json
 from .tripo_credentials import api_key
 
 API_BASE = "https://openapi.tripo3d.ai/v3"
-ESTIMATED_CREDITS = 30
-PARTS_ESTIMATED_CREDITS = 40  # untextured 20 + generate_parts add-on 20 (pricing checked 2026-10-31)
+# Image and multiview prices: standard geometry with standard texture, and untextured with the parts add-on.
+CREDITS = {
+    "v3.5-20261108": {"textured": 40, "parts": 60},
+    "v3.1-20260211": {"textured": 30, "parts": 40},
+}
 PRICE_SOURCE = "https://developers.tripo3d.ai/en/pricing"
-PRICE_CHECKED = "2026-09-12"
+PRICE_CHECKED = "2026-12-27"
 MAX_IMAGE_BYTES = 20_000_000
 MAX_UPLOAD_MODEL_BYTES = 150_000_000
 MAX_MODEL_BYTES = 1_000_000_000
 VIEW_ORDER = ("front", "left", "back", "right")
 TERMINAL_FAILURES = {"failed", "cancelled", "banned", "expired"}
+# Documented refusals (developers.tripo3d.ai/en/docs/error-handling). The vendor text itself stays out of logs.
+REJECTIONS = {
+    2: "the API key is missing or invalid", 1002: "authentication failed", 1003: "malformed request",
+    1004: "a parameter is missing or not allowed", 1007: "rate limit reached, wait before resuming",
+    2000: "too many tasks are running, wait before resuming", 2001: "the referenced task does not exist",
+    2002: "unsupported task type", 2003: "the input file is empty", 2004: "unsupported file type",
+    2006: "the earlier Tripo task is unsuitable or its files were deleted (Tripo keeps results for 7 days)",
+    2007: "the earlier Tripo task did not succeed", 2008: "the input was refused by content moderation",
+    2010: "insufficient balance", 2015: "this model version was retired", 2018: "the model is too complex",
+}
+EXPIRED = "Tripo has deleted the files of this task; it keeps results for 7 days"
 
 
 class TripoError(RuntimeError):
     pass
+
+
+class TripoRejected(TripoError):
+    """The API answered with a documented refusal, so no task was created and nothing was charged."""
+
+    def __init__(self, message, code):
+        super().__init__(message)
+        self.code = code
+
+
+def _error_code(error):
+    try:
+        code = json.loads(error.read(100_000)).get("code")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return code if isinstance(code, int) and not isinstance(code, bool) and code else None
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -69,14 +100,15 @@ class TripoClient:
         self._api = urllib.request.build_opener(NoRedirect())
         self._downloads = urllib.request.build_opener(DownloadRedirect())
 
-    def request(self, method, path, body=None, content_type="application/json"):
+    def request(self, method, path, body=None, content_type="application/json", query=None):
         if not path.startswith("/") or ".." in path or "?" in path:
             raise ValueError("Invalid Tripo API path")
         data = json.dumps(body).encode() if isinstance(body, dict) else body
         headers = {"Accept": "application/json", "User-Agent": "asset-auto/0.1"}
         if data is not None:
             headers["Content-Type"] = content_type
-        request = urllib.request.Request(API_BASE + path, data=data, headers=headers, method=method)
+        url = API_BASE + path + ("?" + urllib.parse.urlencode(query) if query else "")
+        request = urllib.request.Request(url, data=data, headers=headers, method=method)
         request.add_unredirected_header("Authorization", f"Bearer {self._key}")
         attempts = 3 if method == "GET" else 1
         for attempt in range(attempts):
@@ -96,7 +128,13 @@ class TripoClient:
                 if method == "GET" and error.code in (429, 500, 502, 503, 504) and attempt + 1 < attempts:
                     time.sleep(attempt + 1)
                     continue
-                raise TripoError(f"Tripo API returned HTTP {error.code} for {method} {path}") from None
+                message = f"Tripo API returned HTTP {error.code} for {method} {path}"
+                code = _error_code(error)
+                if code is not None:
+                    message += f" (code {code}: {REJECTIONS.get(code, 'see the vendor error list')})"
+                    if code in REJECTIONS and error.code in (400, 401, 403, 404, 429):
+                        raise TripoRejected(message, code) from None
+                raise TripoError(message) from None
             except (urllib.error.URLError, TimeoutError, OSError):
                 if attempt + 1 < attempts:
                     time.sleep(attempt + 1)
@@ -141,7 +179,7 @@ class TripoClient:
             raise ValueError("Tripo model input must be an existing GLB file")
         if not 0 < path.stat().st_size <= MAX_UPLOAD_MODEL_BYTES:
             raise ValueError("Tripo model input must be nonempty and no larger than 150 MB")
-        validate_glb(path)
+        validate_glb(path, self_contained=True)
         boundary = "assetauto" + uuid.uuid4().hex
         prefix = (
             f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; "
@@ -161,6 +199,21 @@ class TripoClient:
             raise TripoError("Invalid Tripo task ID")
         return self.request("GET", f"/tasks/{task_id}")
 
+    def find(self, external_id, submitted_at):
+        """The task that carries our own ID, or None. Tripo lists only tasks that already succeeded."""
+        moment = datetime.fromisoformat(submitted_at)
+        query = {"start_time": (moment - timedelta(minutes=10)).isoformat(timespec="seconds"),
+                 "end_time": (moment + timedelta(hours=1)).isoformat(timespec="seconds"), "page_size": 100}
+        for _ in range(20):
+            page = self.request("GET", "/account/usage/history", query=query)
+            for item in page.get("items") or []:
+                if isinstance(item, dict) and item.get("external_task_id") == external_id:
+                    return item.get("task_id")
+            if not page.get("has_more") or not page.get("next_cursor"):
+                break
+            query["cursor"] = page["next_cursor"]
+        return None
+
     def download(self, url, target):
         from .pipeline import validate_glb
 
@@ -179,7 +232,7 @@ class TripoClient:
             if total < 12:
                 raise TripoError("Tripo returned an empty or truncated model")
             try:
-                validate_glb(temporary)
+                validate_glb(temporary, self_contained=True)
             except ValueError:
                 raise TripoError("Tripo downloaded an invalid GLB; resume the known task to retry downloading") from None
             temporary.replace(target)
@@ -228,7 +281,7 @@ def plan(root, spec):
 
 
 def estimate(spec):
-    return PARTS_ESTIMATED_CREDITS if spec.tripo.generate_parts else ESTIMATED_CREDITS
+    return CREDITS[spec.tripo.model]["parts" if spec.tripo.generate_parts else "textured"]
 
 
 def settings(spec):
@@ -256,14 +309,31 @@ def payload_for(spec, proposed):
     }
 
 
+def recover_task(client, record):
+    """After a lost answer, find the paid task by the ID that was written down before the POST. Never submits."""
+    known = record.get("external_task_id")
+    found = client.find(known, record["submitting_at"]) if known else None
+    if not isinstance(found, str) or not found:
+        raise TripoError(
+            "No recorded Tripo task ID, and Tripo's list of finished tasks has none for this submission yet. A running "
+            "or failed task is not listed: resume again in 30 minutes, or look in the Task History of the vendor "
+            f"dashboard{f' for external ID {known}' if known else ''}. Do not start a new paid request before that"
+        )
+    return found
+
+
 def generate(root, spec: AssetSpec, out, *, resume=False, client=None, poll_timeout=300):
     from .pipeline import validate_glb
 
     checkpoint = out / "tripo.json"
     if resume:
-        record = read_json(checkpoint)
+        record = read_json(checkpoint) if checkpoint.is_file() else {"state": "uploading"}
         if not record.get("task_id"):
-            raise TripoError("No recorded Tripo task ID; inspect the vendor dashboard before any new paid request")
+            if record.get("state") in ("uploading", "rejected"):
+                raise TripoError("No Tripo task was created for this revision; correct the cause and start a new generate")
+            client = client or TripoClient(root)
+            record.update(task_id=recover_task(client, record), state="queued", updated_at=now())
+            write_json(checkpoint, record)
     else:
         if checkpoint.exists():
             raise TripoError("Tripo submission already recorded; resume it instead of submitting again")
@@ -303,13 +373,19 @@ def generate(root, spec: AssetSpec, out, *, resume=False, client=None, poll_time
             payload["inputs"] = [{name: token} for name, token in tokens]
         else:
             payload["input"] = tokens[0][1]
-        record.update(state="submitting", request_sha256=hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest())
+        record.update(state="submitting", external_task_id=uuid.uuid4().hex, submitting_at=now())
+        payload["external_task_id"] = record["external_task_id"]
+        record.update(request_sha256=hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest())
         write_json(checkpoint, record)
         try:
             data = client.create(proposed["mode"], payload)
             task_id = data.get("task_id")
             if not isinstance(task_id, str) or not task_id:
                 raise TripoError("Tripo submission returned no task ID")
+        except TripoRejected as error:
+            record.update(state="rejected", rejection_code=error.code, updated_at=now())
+            write_json(checkpoint, record)
+            raise TripoError(f"{error}. No task was created and nothing was charged") from None
         except (TripoError, OSError, ValueError):
             record.update(state="submission_unknown", updated_at=now())
             write_json(checkpoint, record)
@@ -346,6 +422,8 @@ def generate(root, spec: AssetSpec, out, *, resume=False, client=None, poll_time
         if state in TERMINAL_FAILURES:
             raise TripoError(f"Tripo task ended with status {state}; task ID is retained, no automatic retry")
         if state == "success":
+            if task.get("files_expired") is True:
+                raise TripoError(f"{EXPIRED}, so this result can no longer be downloaded")
             output = task.get("output") or {}
             if not isinstance(output, dict):
                 raise TripoError("Successful Tripo task returned invalid output metadata")

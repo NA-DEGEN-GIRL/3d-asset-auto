@@ -87,6 +87,13 @@ def load(source):
         raise ValueError("Input contains no mesh objects")
 
 
+def single_users(objects):
+    """Blender refuses to apply a transform to a mesh that several objects share."""
+    for obj in objects:
+        if obj.data.users > 1:
+            obj.data = obj.data.copy()
+
+
 def normalize(height):
     objects = meshes()
     if any(o.type == "ARMATURE" for o in bpy.context.scene.objects):
@@ -101,6 +108,7 @@ def normalize(height):
     if min(extent) < 1e-8:
         raise ValueError("Degenerate bounding box")
     factor = height / extent.z if height else 1
+    single_users(objects)
     center = Vector(((low.x + high.x) / 2, (low.y + high.y) / 2, low.z))
     for obj in objects:
         obj.location = (obj.location - center) * factor
@@ -169,6 +177,7 @@ def edit(changes):
                                 slot.material.node_tree.links.remove(link)
                             shader.inputs[socket].default_value = change[key]
             if change.get("scale"):
+                single_users([obj])
                 activate(obj)
                 bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     # Temporary names prevent Blender's automatic .001 suffix during simultaneous swaps.

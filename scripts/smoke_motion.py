@@ -92,7 +92,7 @@ def fixture(out, yaw):
     character.export_character(out / "fixture.glb")
     rotations, positions = [], []
     for index in range(60):
-        rotation = Matrix.Rotation(.4 * math.sin(index / 59 * math.pi), 3, "X")
+        rotation = Matrix.Rotation(.4 * math.sin(index / 59 * math.pi), 3, "Z")
         rotations.append([[list(row) for row in (rotation if name in ("LeftArm", "LeftForeArm", "LeftHand")
                                                else Matrix.Identity(3))] for name, _, _ in definitions])
         positions.append([0, 1 + .05 * index / 59, .6 * index / 59])
@@ -111,11 +111,17 @@ def as_video_motion(out):
     data = json.loads((out / "motion-data.json").read_text(encoding="utf-8"))
     skeleton = json.loads((Path(__file__).resolve().parents[1] / "src/asset_auto/soma77.json").read_text(encoding="utf-8"))
     names, frames, size = skeleton["joint_names"], len(data["root_positions"]), .8
+    neutral = {name: point[1] for name, point in zip(names, skeleton["neutral_joints"], strict=True)}
+    # A real source person: the pelvis joint is well above the hip joints and the toes stand on the floor.
+    size_against_standard = size * .9 / (neutral["LeftLeg"] - neutral["LeftFoot"])
+    standing = (neutral["Hips"] - neutral["LeftToeEnd"]) * size_against_standard
     turn = math.radians(180 + 35)
     yaw = np.array([[math.cos(turn), 0, math.sin(turn)], [0, 1, 0], [-math.sin(turn), 0, math.cos(turn)]])
     pose = np.zeros((1, frames, 76, 3))
-    pose[0, :, names.index("LeftArm") - 1, 0] = [.4 * math.sin(i / 59 * math.pi) for i in range(frames)]
-    roots = np.array(data["root_positions"]) * size @ yaw.T
+    pose[0, :, names.index("LeftArm") - 1, 2] = [.4 * math.sin(i / 59 * math.pi) for i in range(frames)]
+    roots = np.array(data["root_positions"]) * size
+    roots[:, 1] += standing - roots[0, 1]
+    roots = roots @ yaw.T
     np.savez(out / "motion.npz", world_transl=roots[None], world_global_orient=np.tile([0, turn, 0], (1, frames, 1)),
              world_body_pose=pose.reshape(1, frames, 228), frames=frames, fps=30.0)
     # Only the legs of the filmed person matter here; the fixture's legs are .9 long.
@@ -148,11 +154,18 @@ def verify(out, source, options):
         fps = bpy.context.scene.render.fps / bpy.context.scene.render.fps_base
         character.frame_at(start / fps)
         hips = rig.matrix_world @ rig.pose.bones[options["bone_map"]["Hips"]].head
-        # Rest pelvis was at .3 + 1.3; SOMA root height must not be added twice.
-        assert abs(hips.z - 1.6 - options["ankle_correction"]) < .003, (path, hips)
+        # The source person stands on the floor, so this character's ankles belong at their own standing height.
+        for name in ("LeftFoot", "RightFoot"):
+            bone = options["bone_map"][name]
+            lifted = (rig.matrix_world @ rig.pose.bones[bone].head).z - (rig.matrix_world @ rig.data.bones[bone].head_local).z
+            assert abs(lifted) < .004, (path, name, lifted)
         upper = rig.matrix_world @ rig.pose.bones[options["bone_map"]["LeftArm"]].head
         elbow = rig.matrix_world @ rig.pose.bones[options["bone_map"]["LeftForeArm"]].head
         assert abs(upper.z - elbow.z) < .003, "Reference A-pose was not aligned to SOMA T-pose"
+        character.frame_at((start + end) / 2 / fps)
+        upper = rig.matrix_world @ rig.pose.bones[options["bone_map"]["LeftArm"]].head
+        elbow = rig.matrix_world @ rig.pose.bones[options["bone_map"]["LeftForeArm"]].head
+        assert abs((elbow - upper).normalized().z - math.sin(.4)) < .02, "The arm is not raised in the middle of the clip"
         character.frame_at(end / fps)
         delta = rig.matrix_world @ rig.pose.bones[options["bone_map"]["Hips"]].head - hips
         expected = Vector((0, 0, .065)) if options["in_place"] else Vector((.78, 0, .065))
@@ -170,7 +183,7 @@ def main():
 
     root = Path(__file__).resolve().parents[1]
     sandbox = root / ".work" / ("smoke-motion-" + uuid.uuid4().hex[:8])
-    sandbox.mkdir()
+    sandbox.mkdir(parents=True)
     blender = executable(root, "blender")
     command = [blender, "--background", "--factory-startup", "--disable-autoexec", "--python-exit-code", "1",
                "--python", str(Path(__file__).resolve()), "--"]
@@ -178,9 +191,10 @@ def main():
     for label, yaw, in_place in (("in-place", 0, True), ("travel-x", math.pi / 2, False), ("video-travel-x", math.pi / 2, False)):
         out = sandbox / label
         out.mkdir()
-        pipeline.run_logged([*command, "fixture", str(out), str(yaw)], out / "fixture.log")
+        pipeline.run_logged([*command, "fixture", str(out), str(yaw)], out / "fixture.log",
+                            cwd=root, runtime="blender")
         if label.startswith("video"):
-            pipeline.run_logged([*command, "video", str(out)], out / "video.log")
+            pipeline.run_logged([*command, "video", str(out)], out / "video.log", cwd=root, runtime="blender")
             shutil.copyfile(root / "src/asset_auto/soma77.json", out / "soma77.json")
         options = {"start_heading_degrees": 0, "bone_map": read_json(out / "map.json"), "forward_axis": "-y" if in_place else "+x",
                    "clip_name": "synthetic_transfer", "in_place": in_place}
@@ -204,17 +218,18 @@ def main():
         assert motion.authoring.sha256(out / "asset.glb") == merged["output_sha256"]
         assert clip_signatures(out / "asset.glb")["existing_idle"] == before_clips["existing_idle"]
         timing = read_json(out / "retarget-map.json")
-        options["ankle_correction"] = timing["ankle_correction_m"]
-        pipeline.run_logged([*command, "verify", str(out), str(out / "fixture.blend"), json.dumps(options)], out / "verify.log")
+        pipeline.run_logged([*command, "verify", str(out), str(out / "fixture.blend"), json.dumps(options)],
+                            out / "verify.log", cwd=root, runtime="blender")
         inspection = read_json(out / "inspection.json")
         assert {clip["name"] for clip in inspection["animations"]["clips"]} == {"existing_idle", "synthetic_transfer"}
         assert abs(timing["duration_rounding_seconds"]) <= .5 / timing["target_scene_fps"]
         if label.startswith("video"):
-            assert .01 < timing["ankle_correction_m"] < .13, timing  # The fixture's ankles are .13 above its floor.
+            # The fixture's pelvis joint is level with its hip joints, the source person's is not.
+            assert .01 < timing["ankle_correction_m"] < .13 and timing["hip_correction_m"] < -.05, timing
             assert abs(timing["applied_turn_degrees"] + 35) < .5 and "source person" in timing["source_leg_length"], timing
         checks.append(label)
     report = {"passed": True, "sandbox": str(sandbox), "cases": checks,
-              "checks": ["A-pose reference alignment with arbitrary bone rolls", "root height and uniform world scale",
+              "checks": ["A-pose reference alignment with arbitrary bone rolls", "feet keep their standing height", "limb pose in the middle of the clip",
                          "in-place and rotated world-axis travel",
                          "a shorter person filmed at an angle gives the same motion", "existing action fingerprint preserved",
                          "both clips activate in the final GLB and editable Blend", "authoring checkpoint reused",

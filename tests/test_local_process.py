@@ -52,14 +52,22 @@ def local_source(tmp_path):
     manifest = {
         "asset_id": "local-character", "revision": "r-source", "created_at": "2026-09-13T00:00:00Z",
         "provider": "trellis", "spec": AssetSpec(asset_id="local-character", provider="trellis", image="reference.png").model_dump(),
-        "files": {"asset.glb": {"sha256": hashlib.sha256(raw).hexdigest(), "bytes": len(raw)}},
+        "files": {"asset.glb": {"sha256": hashlib.sha256(raw).hexdigest(), "bytes": len(raw)},
+                  "source.blend": {"sha256": hashlib.sha256(b"original-local-source").hexdigest(), "bytes": 21}},
         "inspection": {"triangle_budget": 12000, "dimensions": [1, 1, 2], "parts": [{"name": "body"}]},
     }
     write_json(directory / "manifest.json", manifest)
     return directory, manifest
 
 
-RIGGED = b"a rigged file from the mock bridge"
+def glb(document):
+    data = json.dumps(document).encode()
+    data += b" " * (-len(data) % 4)
+    return struct.pack("<4sII", b"glTF", 2, 20 + len(data)) + struct.pack("<I4s", len(data), b"JSON") + data
+
+
+RIGGED = glb({"asset": {"version": "2.0"}, "extras": "a rigged file from the mock bridge"})
+PARTS = glb({"asset": {"version": "2.0"}, "extras": "parts from the mock bridge"})
 
 
 class MockBridge:
@@ -89,7 +97,7 @@ class MockBridge:
         elif task == "views":
             files = {f"color_{view:04d}.png": b"picture %d" % view for view in range(12)}
         else:
-            files = {"generated.glb": b"parts from the mock bridge", "part-001.glb": b"one"}
+            files = {"generated.glb": PARTS, "part-001.glb": b"one"}
             info.update(parts={"part_01": {"filename": "part-001.glb", "faces": 7}},
                         unclassified=3 if "--parts" in given else 0)
         for name, data in files.items():
@@ -458,7 +466,7 @@ def test_local_recovery_rejects_changed_bound_input_or_output(tmp_path, local_so
     elif mutation == "request":
         request = request.model_copy(update={"segmentation_view": 1})
     elif mutation == "context":
-        context = Path(request.segmentation_context)
+        context = out / "segment-context.json"  # The copy the run was started with.
         write_json(context, read_json(context) | {"changed": True})
     else:
         (out / "generated.glb").write_bytes(b"changed-output")
@@ -513,12 +521,6 @@ def test_split_by_shape_sends_the_model_and_no_points(tmp_path, local_source, br
     assert result["backend"] == "cpu_shape" and result["learned_inference"] is False
     assert bridge.submissions()[0][:2] == ["segment", str(directory / "asset.glb")]
     assert "--parts" not in bridge.submissions()[0]
-
-
-def glb(document):
-    data = json.dumps(document).encode()
-    data += b" " * (-len(data) % 4)
-    return struct.pack("<4sII", b"glTF", 2, 20 + len(data)) + struct.pack("<I4s", len(data), b"JSON") + data
 
 
 @pytest.mark.parametrize("objects", [1, 3])
@@ -580,3 +582,76 @@ def test_step_result_cannot_replace_the_callers_integrity_bindings(tmp_path, loc
     assert result["source_sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()
     assert result["generated_sha256"] == hashlib.sha256(RIGGED).hexdigest()
     assert local_process.process(tmp_path, request, out, source, manifest, resume=True) == result
+
+
+def test_preparing_the_same_revision_again_continues_or_reuses_its_pictures(tmp_path, local_source, bridge):
+    bridge.fetch = "WAIT_TIMEOUT"
+    with pytest.raises(RuntimeError, match="continue it with prepare-segment"):
+        pipeline.prepare_segmentation(tmp_path, "local-character", "r-source")
+    bridge.fetch = "ok"
+    first = pipeline.prepare_segmentation(tmp_path, "local-character", "r-source")
+    calls = len(bridge.calls)
+    again = pipeline.prepare_segmentation(tmp_path, "local-character", "r-source")
+    assert again["context"] == first["context"] and again["images"] == first["images"] and len(bridge.calls) == calls
+    assert len(bridge.submissions()) == 1
+    Path(first["images"][0]).write_bytes(b"changed")
+    assert pipeline.prepare_segmentation(tmp_path, "local-character", "r-source")["context"] != first["context"]
+
+
+def test_split_by_points_resumes_after_the_pictures_are_gone(tmp_path, local_source, bridge):
+    import shutil
+
+    request = prepared_request(tmp_path, local_source, "segment")
+    directory, manifest = local_source
+    bridge.fetch = "WAIT_TIMEOUT"
+    with pytest.raises(comfy_bridge.BridgeError):
+        local_process.process(tmp_path, request, tmp_path / "child", directory / "asset.glb", manifest)
+    shutil.rmtree(Path(request.segmentation_context).parent)
+    bridge.fetch = "ok"
+    result = local_process.process(tmp_path, request, tmp_path / "child", directory / "asset.glb", manifest, resume=True)
+    assert result["state"] == "generated" and len(bridge.submissions()) == 2  # views, then one segment job
+
+
+def test_a_run_started_by_the_removed_local_models_is_not_sent_to_the_gateway(tmp_path, local_source, bridge):
+    request = PostprocessRequest.model_validate(request_payload())
+    directory, manifest = local_source
+    source, out = directory / "asset.glb", tmp_path / "old-run"
+    bridge.fetch = "WAIT_TIMEOUT"
+    with pytest.raises(comfy_bridge.BridgeError):
+        local_process.process(tmp_path, request, out, source, manifest)
+    record = read_json(out / "local-process.json")
+    record.pop("inference")
+    write_json(out / "local-process.json", record)
+    (out / comfy_bridge.CHECKPOINT).unlink()
+    calls = len(bridge.calls)
+    with pytest.raises(ValueError, match="no longer has"):
+        local_process.process(tmp_path, request, out, source, manifest, resume=True)
+    assert len(bridge.calls) == calls
+
+
+def test_joined_rigging_refuses_a_changed_editable_parent(tmp_path, local_source, bridge):
+    directory, manifest = local_source
+    (directory / "asset.glb").write_bytes(
+        glb({"asset": {"version": "2.0"}, "meshes": [{}], "nodes": [{"mesh": 0}, {"mesh": 0}]}))
+    (directory / "source.blend").write_bytes(b"edited after completion")
+    with pytest.raises(ValueError, match="source.blend changed"):
+        local_process.process(tmp_path, PostprocessRequest.model_validate(request_payload()), tmp_path / "child",
+                              directory / "asset.glb", manifest)
+    assert bridge.submissions() == []
+
+
+def test_a_split_that_loses_faces_needs_repair(tmp_path, local_source, bridge, monkeypatch):
+    directory, manifest = local_source
+    manifest["inspection"]["triangles"] = 100
+    write_json(directory / "manifest.json", manifest)
+
+    def worker(root, request, out):
+        (out / "asset.glb").write_bytes(PARTS)
+        (out / "source.blend").write_bytes(b"x")
+        write_json(out / "inspection.json", {"passed": True, "errors": [], "warnings": [], "triangles": 97,
+                                             "parts": [{"name": "a"}, {"name": "b"}], "dimensions": [1, 1, 2],
+                                             "triangle_budget": 12000})
+
+    monkeypatch.setattr(pipeline, "blender", worker)
+    result = pipeline.postprocess(tmp_path, PostprocessRequest(asset_id="local-character", revision="r-source", operation="segment"))
+    assert result["state"] == "needs_repair" and "97 triangles for a model of 100" in str(result["inspection"]["errors"])

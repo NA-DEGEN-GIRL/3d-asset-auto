@@ -56,7 +56,8 @@ class Recipe(StrictModel):
 
 
 class TripoOptions(StrictModel):
-    model: Literal["v3.1-20260211"] = "v3.1-20260211"
+    # H3.5 is Tripo's current flagship; H3.1 costs 10 credits less per standard model.
+    model: Literal["v3.5-20261108", "v3.1-20260211"] = "v3.5-20261108"
     max_credits: int = Field(100, gt=0, le=100000)
     # Part-level generation returns editable untextured parts (Tripo requires texture/pbr off);
     # texture it afterwards with the explicit `texture` processing operation.
@@ -169,16 +170,23 @@ class SegmentationPart(StrictModel):
         return self
 
 
+LOCAL_ANIMATIONS = ("idle", "walk", "run")
+
+
 class PostprocessRequest(StrictModel):
     asset_id: AssetId
     revision: str = Field(pattern=r"^[a-zA-Z0-9_-]+$")
     operation: Literal["rig", "animate", "segment", "smartsegment", "texture"]
     provider: Literal["local", "tripo"] = "local"
     max_credits: int = Field(100, gt=0, le=100000)
-    rig_type: Literal["biped"] = "biped"
-    rig_model: Literal["v1.0-20240301"] = "v1.0-20240301"
+    # Tripo rig choices. Unset: a current biped rig, and for animate whatever the parent rig recorded.
+    rig_type: Literal["biped", "quadruped", "hexapod", "octopod", "avian", "serpentine", "aquatic", "others"] | None = None
+    rig_model: Literal["v3.0-20260909", "v1.0-20240301"] | None = None
+    # Bone naming of a biped rig.
+    rig_spec: Literal["tripo", "mixamo", "actorcore", "unity", "unreal", "vrm"] = "tripo"
     rig_forward_axis: Literal["+x", "-x", "+z", "-z"] = "+z"
-    animation: Literal["idle", "walk", "run"] = "walk"
+    # Local presets are idle, walk and run. Tripo's list depends on the rig; the plan checks it.
+    animation: str = Field("walk", pattern=r"^[a-z][a-z0-9_-]{0,63}$")
     animate_in_place: bool = True
     segmentation_granularity: Literal["simple", "balanced", "detailed"] = "balanced"
     segmentation_context: str | None = None
@@ -189,13 +197,18 @@ class PostprocessRequest(StrictModel):
     # Tripo-only options. Defaults are excluded from paid-task fingerprints so older checkpoints resume.
     segmentation_reference: str | None = Field(None, min_length=1, max_length=4096)
     split_by_connectivity: bool = True
+    segmentation_mode: Literal["part", "color"] = "part"
+    segmentation_prompt: str | None = Field(None, min_length=1, max_length=1024)
     smartsegment_granularity: Literal["coarse", "medium", "fine"] = "medium"
     smartsegment_hint: str | None = Field(None, min_length=1, max_length=500)
     texture_reference: str | None = Field(None, min_length=1, max_length=4096)
     texture_text: str | None = Field(None, min_length=1, max_length=1000)
-    texture_model: Literal["v3.0-20250812", "v3.5-20260815", "v2.5-20250123"] = "v3.0-20250812"
+    # Tripo runs v3.0 as v3.5 now; the name stays valid so recorded requests still load.
+    texture_model: Literal["v3.5-20260815", "S-v1.0-20261209", "v3.0-20250812"] = "v3.5-20260815"
     texture_quality: Literal["standard", "detailed"] = "detailed"
     texture_pbr: bool = True
+    # Remove lighting that is baked into the reference image.
+    texture_delight: bool = True
 
     @classmethod
     def for_tripo(cls, payload):
@@ -214,12 +227,32 @@ class PostprocessRequest(StrictModel):
         if self.provider == "local" and self.operation in ("smartsegment", "texture"):
             raise ValueError(f"{self.operation} is only available through explicit provider: tripo")
         tripo_only = {
-            "segmentation_reference": ("segment",), "smartsegment_hint": ("smartsegment",),
+            "segmentation_reference": ("segment",), "segmentation_prompt": ("segment",),
+            "smartsegment_hint": ("smartsegment",),
             "texture_reference": ("texture",), "texture_text": ("texture",),
         }
         for field, operations in tripo_only.items():
             if getattr(self, field) is not None and (self.provider != "tripo" or self.operation not in operations):
                 raise ValueError(f"{field} applies only to Tripo {'/'.join(operations)}")
+        if self.provider == "local" and self.operation == "animate" and self.animation not in LOCAL_ANIMATIONS:
+            raise ValueError(f"Local animation presets are {', '.join(LOCAL_ANIMATIONS)}; use motion or blender-edit for others")
+        # Requests stored before these choices existed carry the old defaults, biped and v1.0, for every operation.
+        if self.provider == "local" and (
+            self.rig_type not in (None, "biped") or self.rig_model not in (None, "v1.0-20240301") or self.rig_spec != "tripo"
+        ):
+            raise ValueError("rig_type, rig_model and rig_spec are choices of explicit provider: tripo")
+        if self.provider == "local" and self.operation == "segment" and (
+            self.segmentation_granularity != "balanced" or not self.split_by_connectivity
+            or (self.segmentation_view and not self.segmentation_parts)
+        ):
+            raise ValueError("segmentation_granularity and split_by_connectivity belong to provider: tripo, and "
+                             "segmentation_view needs named points; a plain local split takes none of them")
+        if self.texture_text and self.texture_reference:
+            raise ValueError("Guide the texture with text or a reference image, not both")
+        if self.segmentation_mode != "part" and (self.provider != "tripo" or self.operation != "segment"):
+            raise ValueError("segmentation_mode applies only to Tripo segment")
+        if self.provider == "tripo":
+            self._tripo_choices()
         if self.provider == "local" and self.operation == "segment":
             if bool(self.segmentation_context) != bool(self.segmentation_parts):
                 raise ValueError("Named parts need both a prepare-segment context and observed part prompts; "
@@ -232,6 +265,23 @@ class PostprocessRequest(StrictModel):
             if len(set(self.bone_map.values())) != len(self.bone_map):
                 raise ValueError("Each motion role must address a different bone")
         return self
+
+    def _tripo_choices(self):
+        if self.operation == "rig":
+            if self.rig_model == "v1.0-20240301" and self.rig_type not in (None, "biped"):
+                raise ValueError("Tripo rig v1.0 supports only biped; use v3.0-20260909 for other body types")
+            if self.rig_spec != "tripo" and self.rig_type not in (None, "biped"):
+                raise ValueError("rig_spec names the bones of a biped rig only")
+            if self.rig_model == "v1.0-20240301" and self.rig_spec not in ("tripo", "mixamo"):
+                raise ValueError("Tripo rig v1.0 supports rig_spec tripo or mixamo; use v3.0-20260909 for the others")
+        if self.operation == "segment":
+            # Tripo ignores the text silently when an image is given, so do not accept both.
+            if self.segmentation_prompt and self.segmentation_reference:
+                raise ValueError("Guide segmentation with a prompt or a reference image, not both")
+            if self.segmentation_mode == "color" and not self.segmentation_prompt:
+                raise ValueError("segmentation_mode color needs a segmentation_prompt and no reference image")
+        if self.operation == "texture" and self.texture_model == "S-v1.0-20261209" and self.texture_quality != "standard":
+            raise ValueError("Texture model S-v1.0 supports only texture_quality: standard")
 
 
 class Edit(StrictModel):
@@ -400,8 +450,30 @@ class AssessmentRequest(StrictModel):
         return self
 
 
+BridgeJobId = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
+
+
+class MotionTransition(StrictModel):
+    """Join two finished bridge motion jobs. Unset options keep the bridge's own defaults."""
+
+    from_job: BridgeJobId
+    to_job: BridgeJobId
+    engine: Literal["kimodo", "motionbricks"]
+    end_frame: int | None = Field(None, ge=-1, le=1000000)
+    start_frame: int | None = Field(None, ge=0, le=1000000)
+    placement: Literal["align", "world"] | None = None
+    seconds: float | None = Field(None, ge=0, le=6)
+    prompt: str | None = Field(None, min_length=1, max_length=1200)
+
+    @model_validator(mode="after")
+    def engine_options(self):
+        if self.engine != "kimodo" and (self.seconds is not None or self.prompt is not None):
+            raise ValueError("Transition seconds and prompt apply only to engine kimodo")
+        return self
+
+
 class MotionRequest(StrictModel):
-    """Human motion for an existing rig, from exactly one of a video, a text prompt or an earlier bridge motion job."""
+    """Human motion for an existing rig, from exactly one of a video, a text prompt, a transition or an earlier job."""
 
     asset_id: AssetId
     revision: RevisionId
@@ -409,7 +481,8 @@ class MotionRequest(StrictModel):
     bone_map: dict[str, str] = Field(min_length=1, max_length=77)
     video: str | None = Field(None, min_length=1)
     prompt: str | None = Field(None, min_length=1, max_length=1200)
-    job_id: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")
+    transition: MotionTransition | None = None
+    job_id: BridgeJobId | None = None
     camera: Literal["static", "background"] = "static"
     duration_seconds: float | None = Field(None, ge=1, le=10)
     seed: int | None = Field(None, ge=0, le=2147483647)
@@ -424,8 +497,8 @@ class MotionRequest(StrictModel):
 
     @model_validator(mode="after")
     def valid_motion(self):
-        if sum(value is not None for value in (self.video, self.prompt, self.job_id)) != 1:
-            raise ValueError("Choose exactly one motion source: video, prompt or job_id")
+        if sum(value is not None for value in (self.video, self.prompt, self.transition, self.job_id)) != 1:
+            raise ValueError("Choose exactly one motion source: video, prompt, transition or job_id")
         if self.prompt is None and any(v is not None for v in (self.duration_seconds, self.seed, self.diffusion_steps)):
             raise ValueError("duration_seconds, seed and diffusion_steps apply only to a prompt")
         if self.video is None and self.camera != "static":

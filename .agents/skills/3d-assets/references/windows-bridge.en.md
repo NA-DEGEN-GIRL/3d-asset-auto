@@ -6,7 +6,7 @@ Read this before running this skill's wrapper from a non-Windows host, or before
 
 ## Why the wrapper routes
 
-`scripts/assetctl.py` normally runs the linked runtime checkout on the same machine: it resolves the checkout four parents above itself and runs `<root>/.venv/bin/python -m asset_auto.cli` (`.venv/Scripts/python.exe` on Windows). The installed environment — Python environment, Blender, TRELLIS tools, model weights, WSL learned backends and private keys — stays in that checkout. Copying the skill folder into another project carries the instructions but not that environment. A native Linux runtime is fully supported by the wrapper (`<root>/.venv/bin/python`); it needs its own `uv sync` plus tool and model setup rather than a copy of this skill.
+`scripts/assetctl.py` normally runs the linked runtime checkout on the same machine: it resolves the checkout four parents above itself and runs `<root>/.venv/bin/python -m asset_auto.cli` (`.venv/Scripts/python.exe` on Windows). The installed environment — Python environment, Blender, the `comfy-bridge` connection and private keys — stays on that machine. Copying the skill folder into another project carries the instructions but not that environment. A native Linux runtime is fully supported by the wrapper (`<root>/.venv/bin/python`); it needs its own `uv sync`, Blender and `comfy-bridge` rather than a copy of this skill.
 
 When a Windows machine already holds a working checkout, a registered bridge lets the same commands run there instead.
 
@@ -35,7 +35,7 @@ When the Windows route is selected, configuration errors stop the run with a mes
 - a descriptor that enables this skill but is not a private (mode 600), same-user, non-symlink file,
 - a client that is missing, relative, outside the descriptor directory, a symlink, or not a private same-user file.
 
-A descriptor that parses correctly but does not list this skill is not an error: the wrapper runs the local runtime, which is how one descriptor serves several skills. When no descriptor is found at all the wrapper keeps its native local behavior, which on Linux is `<root>/.venv/bin/python -m asset_auto.cli` and needs its own `uv sync` plus tool/model setup. A client that fails returns its own message and exit code unchanged.
+A descriptor that parses correctly but does not list this skill is not an error: the wrapper runs the local runtime, which is how one descriptor serves several skills. When no descriptor is found at all the wrapper keeps its native local behavior, which on Linux is `<root>/.venv/bin/python -m asset_auto.cli` and needs its own `uv sync`, Blender and `comfy-bridge`. A client that fails returns its own message and exit code unchanged.
 
 ## Bridge client protocol
 
@@ -69,9 +69,9 @@ The wrapper forwards arguments verbatim; nothing translates paths. Order matters
 
 Relative paths inside a request are resolved by the Windows CLI against the runtime root, not against the JSON file's folder, and `run` cannot override that root.
 
-## Two job layers
+## Telling job IDs apart
 
-The bridge job ID and the runtime's own job ID are different objects:
+The job ID of the bridge described here and the runtime's own job ID are different objects. A `comfy-bridge` job has yet another ID, kept as `request_id` in the revision's `comfy-bridge.json`:
 
 - `run` returns a bridge job ID; the client polls it for up to `--wait`, then prints the job's `stdout`/`stderr` and returns the skill's exit code on `complete`. `failed` or `interrupted` prints the job record and exits 1.
 - The client journals the request under `requests/<request-id>.json` in the bridge directory before contacting the worker and prints `Skill bridge request: <id>` on stderr. The worker returns the same job for an identical retry with that id and rejects it for a different command.
@@ -106,12 +106,12 @@ Omit `--connection` and the client uses its own discovery: `$CODEX_WORKSPACE_SKI
 
 ## Review after fetching
 
-Fetch deliverables with their sidecars before judging them: `asset.glb` plus `manifest.json`, `inspection.json`, the render PNGs and `usage.json` when present. `fetch` verifies SHA-256, so hash-bound checks (manifest hashes, `verify`) still apply to the local copies. Visual review requires actually inspecting the fetched images; a successful transfer, a viewer draw or a numeric pass is not visual approval.
+Fetch deliverables with their sidecars before judging them: `asset.glb` plus `manifest.json`, `inspection.json`, the render PNGs and `usage.json` when present. `fetch` verifies SHA-256, so hash-bound checks (manifest hashes) still apply to the local copies. Visual review requires actually inspecting the fetched images; a successful transfer, a viewer draw or a numeric pass is not visual approval.
 
 ## What stays on the Windows host
 
-- The runtime checkout, its Python environment, Blender, TRELLIS tools, model weights and WSL learned backends.
-- Provider credentials — Tripo credentials and any Hugging Face token — stay on this host and are never uploaded. The transport descriptor is the deliberate exception: the installer creates it on the remote account, so keep it mode 600 there and never copy it into requests, logs or chat.
+- The runtime checkout, its Python environment, Blender, and `comfy-bridge` with its gateway settings. The inference models live on the gateway.
+- Tripo credentials and the `comfy-bridge` token stay on this host and are never uploaded. The transport descriptor is the deliberate exception: the installer creates it on the remote account, so keep it mode 600 there and never copy it into requests, logs or chat.
 - One shared runtime root per GPU: the bridge must not create parallel roots, because GPU locks are per-root.
 
 ## Invariants this route does not change
@@ -133,7 +133,7 @@ Model inference, Blender authoring/rendering and asset quality remain untested t
 ## Maintainer contract
 
 - Keep the wrapper thin: descriptor discovery, validation and argument forwarding only. No path mapping, request rewriting, request IDs, provider logic or secret handling.
-- New CLI commands need no wrapper change because arguments are forwarded verbatim, but the worker's per-skill command allowlist must include the new command or `run` refuses it.
+- New CLI commands need no wrapper change because arguments are forwarded verbatim, but the worker's per-skill command allowlist must include the new command or `run` refuses it. Check that it lists `generate-plan`, `resume-generate`, `motion-plan`, `motion` and `resume-motion`, added in December 2026; the list is worker configuration outside this repository.
 - The Windows check keeps the local path authoritative on the host that owns the runtime and prevents recursion when the client runs the same wrapper remotely.
 - If the client protocol changes, update both language versions of this file and the wrapper together, and keep the `client` / `enabled_skills` descriptor keys stable.
 - `tests/test_skill_bridge_routing.py` pins discovery order, configuration errors, the file-trust checks (owner, mode, symlink, sibling path), enabled-skill gating, the Windows bypass and the no-fallback client error using mocked subprocess, injected platform/environment and a mocked POSIX metadata view.

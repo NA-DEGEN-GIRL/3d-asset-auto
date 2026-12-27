@@ -251,3 +251,57 @@ def test_skeleton_file_is_complete_and_ordered():
     assert skeleton["joint_names"][0] == "Hips" and skeleton["parents"][0] == -1
     assert all(parent < index for index, parent in enumerate(skeleton["parents"]))  # Parents first, as the transfer needs.
     assert motion.REQUIRED_JOINTS <= motion.SOMA_JOINTS
+
+
+def test_transition_is_submitted_like_any_other_motion(runtime, bridge):
+    wanted = request(video=None, transition={"from_job": JOB, "to_job": "f" * 32, "engine": "kimodo", "end_frame": 40, "seconds": 0.8})
+    assert motion.plan(runtime, wanted)["task"] == "transition"
+    assert motion.task(wanted) == ["transition", JOB, "f" * 32, "--engine", "kimodo", "--end-frame", "40", "--seconds", "0.8"]
+    motion.fetch_motion(runtime, wanted, runtime, "binding")
+    assert [call[0] for call in bridge.submissions()] == ["transition"]
+    assert read_json(runtime / comfy_bridge.CHECKPOINT)["request_id"] in bridge.submissions()[0]
+    with pytest.raises(ValueError, match="only to engine kimodo"):
+        request(video=None, transition={"from_job": JOB, "to_job": "f" * 32, "engine": "motionbricks", "prompt": "turn"})
+
+
+def test_optional_joints_must_follow_the_rig_too(runtime):
+    path = runtime / ".assets/person/r-original/manifest.json"
+    manifest = read_json(path)
+    bones = manifest["inspection"]["rigging"]["armatures"][0]["bones"]
+    bones += [{"name": "low", "parent": "Hips"}, {"name": "high", "parent": "low"}]
+    next(bone for bone in bones if bone["name"] == "Chest")["parent"] = "high"
+    write_json(path, manifest)
+    names = {name: name for name in motion.REQUIRED_JOINTS}
+    assert motion.plan(runtime, request(bone_map=names | {"Spine1": "low", "Spine2": "high"}))["unmapped_target_bones"] == []
+    with pytest.raises(ValueError, match="Spine1/Spine2 order"):
+        motion.plan(runtime, request(bone_map=names | {"Spine1": "high", "Spine2": "low"}))
+
+
+def test_only_the_named_job_with_motion_data_is_used(runtime, bridge, monkeypatch):
+    wanted = request(video=None, job_id=JOB)
+    write_json(runtime / comfy_bridge.CHECKPOINT, {"task": None, "request_id": "e" * 32, "state": "accepted"})
+    bridge.tasks["e" * 32] = "kimodo"
+    with pytest.raises(ValueError, match="not the one this request names"):
+        motion.fetch_motion(runtime, wanted, runtime, "binding")
+    (runtime / comfy_bridge.CHECKPOINT).unlink()
+    real = comfy_bridge.run_task
+
+    def without_motion(*args, **kwargs):
+        record, folder, receipt = real(*args, **kwargs)
+        return record, folder, receipt | {"files": [item for item in receipt["files"] if item["filename"] != "motion.npz"]}
+
+    monkeypatch.setattr(comfy_bridge, "run_task", without_motion)
+    with pytest.raises(ValueError, match="returned no motion.npz"):
+        motion.fetch_motion(runtime, wanted, runtime, "binding")
+    assert not (runtime / "motion-inference.json").exists()
+
+
+def test_files_that_already_arrived_are_reused_without_the_gateway(runtime, bridge):
+    motion.fetch_motion(runtime, request(video=None, job_id=JOB), runtime, "binding")
+    asked = len(bridge.calls)
+    record = read_json(runtime / comfy_bridge.CHECKPOINT)
+    folder, receipt = comfy_bridge.collect(runtime, runtime, runtime / comfy_bridge.CHECKPOINT, record)
+    assert receipt["id"] == JOB and len(bridge.calls) == asked
+    (folder / "motion.npz").write_bytes(b"damaged")
+    comfy_bridge.collect(runtime, runtime, runtime / comfy_bridge.CHECKPOINT, record)
+    assert len(bridge.calls) == asked + 1

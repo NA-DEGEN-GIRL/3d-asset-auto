@@ -6,7 +6,7 @@ Editing is independent of generation: TRELLIS, Tripo and imported assets can all
 
 Blender work is not inference, so it runs directly in this runtime and not through comfy-bridge.
 
-`blender-edit` snapshots a completed parent and an agent-authored Python script into a new revision. It executes trusted local `bpy` code with full Blender/process privileges. It is not a sandbox or a viewer execution API, and must not bypass the inference requirement for new meshes.
+`blender-edit` snapshots a completed parent and an agent-authored Python script into a new revision. It executes trusted local `bpy` code with full Blender/process privileges. An object mirrored by a negative scale is exported inside out once bones are attached, so apply its scale first. The command is not a sandbox or a viewer execution API, and must not bypass the inference requirement for new meshes.
 
 ## Scripted editing
 

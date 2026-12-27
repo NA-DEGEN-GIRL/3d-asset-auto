@@ -73,7 +73,9 @@ def load_motion(folder):
                               {name: index for index, name in enumerate(names)})
     if not (np.isfinite(rotations).all() and np.isfinite(roots).all() and np.isfinite(neutral).all()):
         raise ValueError("Non-finite source motion")
-    if rotations.shape != (len(roots), len(names), 3, 3) or len(roots) < 2 or not 1 <= fps <= 120:
+    if legs is not None and not legs > 1e-3:
+        raise ValueError("The source person's joint positions give no leg length")
+    if roots.shape != (len(roots), 3) or neutral.shape != (len(names), 3) or rotations.shape != (len(roots), len(names), 3, 3) or len(roots) < 2 or not 1 <= fps <= 120:
         raise ValueError("Invalid motion timing or joint count")
     return {"names": names, "neutral": neutral, "rotations": rotations, "roots": roots, "fps": fps,
             "legs": legs, "format": engine}
@@ -114,11 +116,14 @@ def retarget(context):
     if rig.constraints or any(bone.constraints for bone in rig.pose.bones):
         raise ValueError("Bake or resolve target rig constraints before direct rotation retargeting")
     scale = rig.matrix_world.to_scale()
-    if min(scale) <= 0 or rig.matrix_world.determinant() <= 0 or max(scale) - min(scale) > 1e-5:
+    if min(scale) <= 0 or rig.matrix_world.determinant() <= 0 or max(scale) - min(scale) > 1e-4 * max(scale):
         raise ValueError("Target armature must have positive uniform world scale")
     for name in mapping.values():
         if not rig.data.bones[name].use_inherit_rotation or rig.data.bones[name].inherit_scale != "FULL":
             raise ValueError("Retargeting currently requires standard inherited bone transforms")
+    hips = rig.data.bones[mapping["Hips"]]
+    if hips.parent and hips.use_connect:
+        raise ValueError("Blender ignores movement of a connected bone; disconnect the mapped Hips bone from its parent first")
     for side in ("Left", "Right"):
         for parent, child in (("Leg", "Shin"), ("Shin", "Foot"), ("Arm", "ForeArm"), ("ForeArm", "Hand")):
             if rig.data.bones[mapping[side + parent]] not in rig.data.bones[mapping[side + child]].parent_recursive:
@@ -174,14 +179,21 @@ def retarget(context):
     # above the ground. Subtract the target's existing pelvis height only once.
     target_rest_height = (rig.matrix_world @ root_bone.head_local).z - floor.z
     # Legs scale with leg length, feet do not: big feet on short legs would sink into the floor.
+    source_size = source_legs / leg_length(motion["neutral"], source_index)
     ankle_correction = 0.0
     if "LeftToeEnd" in source_index:
         target_ankle = sum((rig.matrix_world @ rig.data.bones[mapping[side + "Foot"]].head_local).z - floor.z
                            for side in ("Left", "Right")) / 2
         source_ankle = sum(neutral[source_index[side + "Foot"]].y - neutral[source_index[side + "ToeEnd"]].y
-                           for side in ("Left", "Right")) / 2 * source_legs / leg_length(motion["neutral"], source_index)
+                           for side in ("Left", "Right")) / 2 * source_size
         ankle_correction = target_ankle - source_ankle * motion_scale * scale.x
-    source_rest_height = (target_rest_height - ankle_correction) / (motion_scale * scale.x)
+    # Rigs put the pelvis joint at different heights above the hip joints; without this all steps float or sink.
+    target_hips = target_rest_height + floor.z - sum(
+        (rig.matrix_world @ rig.data.bones[mapping[side + "Leg"]].head_local).z for side in ("Left", "Right")) / 2
+    source_hips = (neutral[source_index["Hips"]].y - sum(
+        neutral[source_index[side + "Leg"]].y for side in ("Left", "Right")) / 2) * source_size
+    hip_correction = target_hips - source_hips * motion_scale * scale.x
+    source_rest_height = (target_rest_height - ankle_correction - hip_correction) / (motion_scale * scale.x)
     initial_root = Vector(positions[0])
     action = context.new_action(rig, options["clip_name"])
     by_target = {target: source_index[source] for source, target in mapping.items()}
@@ -227,7 +239,8 @@ def retarget(context):
     signature = [{"name": bone.name, "parent": bone.parent.name if bone.parent else None,
                   "rest": [list(row) for row in bone.matrix_local]} for bone in ordered]
     report = {"bone_map": mapping, "forward_axis": options["forward_axis"], "motion_scale": motion_scale,
-              "target_rest_height_m": target_rest_height, "ankle_correction_m": ankle_correction, "reference_floor_z_m": floor.z,
+              "target_rest_height_m": target_rest_height, "ankle_correction_m": ankle_correction,
+              "hip_correction_m": hip_correction, "reference_floor_z_m": floor.z,
               "rig_signature": hashlib.sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest(),
               "reference_alignment_degrees": calibration_angles,
               "unmapped_target_bones": sorted(set(rest) - set(mapping.values())),

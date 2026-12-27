@@ -9,11 +9,45 @@ import json
 import sys
 
 import bpy
+from mathutils import Matrix
 from mathutils.kdtree import KDTree
 
 
 def meshes():
-    return [obj for obj in bpy.context.scene.objects if obj.type == "MESH" and obj.data.polygons]
+    # Hidden objects are not part of the delivered GLB either.
+    return [obj for obj in bpy.context.scene.objects if obj.type == "MESH" and obj.data.polygons and obj.visible_get()]
+
+
+def apply_modifiers(parts):
+    """The rigger saw the evaluated shape, such as both halves of a mirrored object; give the originals the same one."""
+    graph = bpy.context.evaluated_depsgraph_get()
+    shapes = {obj: bpy.data.meshes.new_from_object(obj.evaluated_get(graph), preserve_all_data_layers=True, depsgraph=graph)
+              for obj in parts if obj.modifiers or obj.data.shape_keys}
+    for obj, shape in shapes.items():
+        obj.modifiers.clear()
+        name, obj.data = obj.data.name, shape
+        shape.name = name
+
+
+def move_mirror_into_shape(obj):
+    """glTF ignores the object transform of a skinned mesh, so a mirrored object would arrive with its faces inside out."""
+    mesh, mirror, place = obj.data, Matrix.Diagonal((-1, 1, 1, 1)), obj.matrix_world.copy()
+    normals = {(polygon.index, mesh.loops[loop].vertex_index): mirror.to_3x3() @ mesh.corner_normals[loop].vector
+               for polygon in mesh.polygons for loop in polygon.loop_indices} if mesh.has_custom_normals else None
+    mesh.transform(mirror)
+    mesh.flip_normals()
+    if normals:
+        mesh.normals_split_custom_set([normals[polygon.index, mesh.loops[loop].vertex_index]
+                                       for polygon in mesh.polygons for loop in polygon.loop_indices])
+    obj.matrix_world = place @ mirror
+
+
+def nearest(points):
+    tree = KDTree(len(points))
+    for index, point in enumerate(points):
+        tree.insert(point, index)
+    tree.balance()
+    return tree
 
 
 def join(request):
@@ -46,6 +80,7 @@ def join(request):
 def restore(request):
     bpy.ops.wm.open_mainfile(filepath=request["source"], load_ui=False)
     parts = meshes()
+    apply_modifiers(parts)
     before = set(bpy.context.scene.objects)
     bpy.ops.import_scene.gltf(filepath=request["rigged"], disable_bone_shape=True)
     added = [obj for obj in bpy.context.scene.objects if obj not in before]
@@ -61,12 +96,16 @@ def restore(request):
             points.append(obj.matrix_world @ vertex.co)
             weights.append([(names[item.group], item.weight) for item in vertex.groups
                             if item.weight > 0 and names[item.group] in bones])
-    tree = KDTree(len(points))
-    for index, point in enumerate(points):
-        tree.insert(point, index)
-    tree.balance()
+    # The rig may hang below a transformed parent that is removed with the rest of the copy.
+    placed = rig.matrix_world.copy()
+    rig.parent = None
+    rig.matrix_world = placed
+    bpy.context.view_layer.update()
+    tree = nearest(points)
     size = max((max(p[axis] for p in points) - min(p[axis] for p in points)) for axis in range(3))
-    farthest = 0.0
+    places = {obj: obj.matrix_world.copy() for obj in parts}
+    originals = nearest([obj.matrix_world @ vertex.co for obj in parts for vertex in obj.data.vertices])
+    farthest = max(originals.find(point)[2] for point in points)
     for obj in parts:
         if obj.data.users > 1:  # Weights live on the mesh, so objects at different places cannot share one.
             obj.data = obj.data.copy()
@@ -79,12 +118,19 @@ def restore(request):
                 if name not in groups:
                     groups[name] = obj.vertex_groups.new(name=name)
                 groups[name].add([vertex.index], weight, "REPLACE")
-        world = obj.matrix_world.copy()
         obj.parent = rig
-        obj.matrix_world = world
+        obj.matrix_world = places[obj]
         obj.modifiers.new("Armature", "ARMATURE").object = rig
     if farthest > size * 1e-3:
-        raise ValueError(f"The rigged copy moved: a point is {farthest:.4f} m away from its original")
+        raise ValueError(f"The rigged copy differs from the original objects: a point is {farthest:.4f} m away")
+    bpy.context.view_layer.update()
+    for obj, place in places.items():
+        # An object cannot hold the shear of a stretched and turned parent, so its shape takes the difference.
+        change = obj.matrix_world.inverted() @ place
+        if any(abs(change[row][column] - (row == column)) > 1e-5 for row in range(3) for column in range(4)):
+            obj.data.transform(change)
+        if place.determinant() < 0:
+            move_mirror_into_shape(obj)
     for obj in added:
         if obj is not rig and obj not in rig.children_recursive or obj in skins:
             bpy.data.objects.remove(obj)

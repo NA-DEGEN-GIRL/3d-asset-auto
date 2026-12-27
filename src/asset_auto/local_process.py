@@ -13,6 +13,7 @@ import struct
 from pathlib import Path
 
 from . import comfy_bridge
+from .pipeline import validate_glb
 from .store import now, read_json, write_json
 
 CONTEXT_SCHEMA = "asset-auto-segment-views-v2"
@@ -59,9 +60,20 @@ def plan(root, request, source_manifest=None):
 
 
 def prepare_views(root, source_glb, out):
-    """Twelve numbered pictures of the exact GLB. The agent marks parts on one of them."""
-    record, folder, receipt = comfy_bridge.run_task(root, out, ["views", str(source_glb)],
-                                                    resume_with="comfy-bridge status")
+    """Twelve numbered pictures of the exact GLB. The agent marks parts on one of them.
+
+    Returns None when the job recorded in this folder ended without a result; the caller then uses a new folder.
+    """
+    if (out / "context.json").is_file():
+        try:
+            path, context = segment_context(root, out, source_glb)
+        except (ValueError, KeyError, OSError):
+            return None
+        return context | {"context": str(path), "images": [str(out / image["file"]) for image in context["images"]]}
+    checkpoint = out / comfy_bridge.CHECKPOINT
+    if checkpoint.is_file() and read_json(checkpoint).get("state") in ("not_submitted", "failed", "not_found"):
+        return None
+    record, folder, receipt = comfy_bridge.run_task(root, out, ["views", str(source_glb)], resume_with="prepare-segment")
     images = []
     for index in range(12):
         path = comfy_bridge.result_file(folder, receipt, f"color_{index:04d}.png")
@@ -108,26 +120,30 @@ def _rig_parts(root, out, action, **files):
                 "--", str(request)], out / f"rig-{action}.log", cwd=root, runtime="blender")
 
 
-def rig(root, request, out, source_glb):
+def rig(root, request, out, source_glb, source_manifest):
     result = {"backend": backend(request), "learned_inference": True, "rig_review": "pending"}
     parts, sent = mesh_objects(source_glb), source_glb
     if parts > 1:
         # SkinTokens stops on more than one mesh. It gets a joined copy, and its weights return to the separate parts.
-        sent = out / "rig-input.glb"
+        sent, blend = out / "rig-input.glb", source_glb.with_name("source.blend")
+        if _sha(blend) != source_manifest["files"]["source.blend"]["sha256"]:
+            raise ValueError("The parent's source.blend changed after completion; import the change as a new revision first")
         if not sent.is_file():
-            _rig_parts(root, out, "join", source=source_glb, output=sent)
+            unfinished = out / "rig-input.part.glb"
+            _rig_parts(root, out, "join", source=source_glb, output=unfinished)
+            unfinished.replace(sent)
     _, folder, receipt = comfy_bridge.run_task(root, out, ["rig", str(sent)])
     rigged = comfy_bridge.result_file(folder, receipt, "rigged.glb")
+    validate_glb(rigged, self_contained=True)
     if parts > 1:
-        _rig_parts(root, out, "restore", source=source_glb.with_name("source.blend"), rigged=rigged, output=out / "generated.blend")
+        _rig_parts(root, out, "restore", source=blend, rigged=rigged, output=out / "generated.blend")
         return result | {"generated_file": "generated.blend", "rigged_as_one_mesh": parts}
     shutil.copy2(rigged, out / "generated.glb")
     return result
 
 
-def segment(root, request, out, source_glb):
+def segment(root, request, out, source_glb, context):
     if request.segmentation_parts:
-        _, context = segment_context(root, request.segmentation_context, source_glb)
         points = out / "points.json"
         write_json(points, [part.model_dump(mode="json") for part in request.segmentation_parts])
         arguments = ["segment", context["views_id"], "--parts", str(points), "--view", str(request.segmentation_view)]
@@ -136,7 +152,9 @@ def segment(root, request, out, source_glb):
         arguments = ["segment", str(source_glb)]
         names = "numbered by size; no meaning until an agent looks at the parts"
     record, folder, receipt = comfy_bridge.run_task(root, out, arguments)
-    shutil.copy2(comfy_bridge.result_file(folder, receipt, "generated.glb"), out / "generated.glb")
+    result = comfy_bridge.result_file(folder, receipt, "generated.glb")
+    validate_glb(result, self_contained=True)
+    shutil.copy2(result, out / "generated.glb")
     info = receipt.get("info") or {}
     warnings = list(record["warnings"])
     if info.get("unclassified"):
@@ -149,9 +167,14 @@ def process(root, request, out, source_glb, source_manifest, *, resume=False):
     if request.provider != "local":
         raise ValueError("Local processing requires provider: local")
     root, out, source_glb = Path(root), Path(out), Path(source_glb)
-    binding = {"source_sha256": _sha(source_glb), "request": request.model_dump()}
+    binding, context = {"source_sha256": _sha(source_glb), "request": request.model_dump()}, None
     if request.segmentation_parts:
-        context_path, _ = segment_context(root, request.segmentation_context, source_glb)
+        # The child keeps the context it was started with, so a resume does not need the preparation folder.
+        context_path = out / "segment-context.json"
+        if context_path.is_file():
+            context = read_json(context_path)
+        else:
+            context_path, context = segment_context(root, request.segmentation_context, source_glb)
         binding["context_sha256"] = _sha(context_path)
     digest = hashlib.sha256(json.dumps(binding, sort_keys=True).encode()).hexdigest()
     checkpoint = out / "local-process.json"
@@ -168,19 +191,28 @@ def process(root, request, out, source_glb, source_manifest, *, resume=False):
             return record
         if not resume:
             raise ValueError("Local processing already started; use resume-process for this revision")
+        if (request.operation != "animate" and record.get("inference") != "comfy-bridge"
+                and not (out / comfy_bridge.CHECKPOINT).is_file()):
+            raise ValueError("This run was started with local models that this version no longer has, and no bridge job "
+                             "exists for it; start process again from the parent revision")
     record = {
         "provider": "local", "operation": request.operation, "backend": backend(request),
         "binding_sha256": digest, "source_sha256": binding["source_sha256"],
         "credits_consumed": 0, "state": "running", "started_at": now(),
     }
+    if request.operation != "animate":
+        record["inference"] = "comfy-bridge"
     out.mkdir(parents=True, exist_ok=True)
+    if context is not None and context_path != out / "segment-context.json":
+        shutil.copyfile(context_path, out / "segment-context.json")
     write_json(checkpoint, record)
     if request.operation == "animate":
         from .local_motion import generate
 
         result = generate(root, request, out, source_glb)
     else:
-        result = (rig if request.operation == "rig" else segment)(root, request, out, source_glb)
+        result = (rig(root, request, out, source_glb, source_manifest) if request.operation == "rig"
+                  else segment(root, request, out, source_glb, context))
         result["bridge"] = comfy_bridge.provenance(read_json(out / comfy_bridge.CHECKPOINT))
     name = result.get("generated_file", "generated.glb")
     if name not in ("generated.glb", "generated.blend") or not (out / name).is_file():

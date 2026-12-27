@@ -197,6 +197,16 @@ def collect(root, out, checkpoint, record, *, resume_with="resume-process"):
     """Wait for the recorded job and return (verified result folder, receipt). This never submits."""
     if record.get("state") == "not_submitted":
         raise BridgeError("This request was rejected before submission; submit a new request")
+    if record.get("state") == "fetched" and record.get("result_folder"):
+        # Files that already arrived and still match need no gateway, which may have removed the job since.
+        folder = (out / record["result_folder"]).resolve()
+        if (folder / "receipt.json").is_file():
+            receipt = read_json(folder / "receipt.json")
+            if receipt.get("id") == record["request_id"] and all(
+                (folder / entry["filename"]).is_file() and _sha256(folder / entry["filename"]) == entry["sha256"]
+                for entry in receipt.get("files", [])
+            ):
+                return folder, receipt
     reply, code = run_cli(
         root, ["fetch", record["request_id"], "--out", str(out / "bridge"),
                "--timeout", str(FETCH_TIMEOUT_SECONDS)], timeout=FETCH_TIMEOUT_SECONDS + 900)
@@ -277,7 +287,7 @@ def generate(root, spec, out, *, resume=False):
         return record
     folder, receipt = collect(root, out, checkpoint, record, resume_with="resume-generate")
     model = result_file(folder, receipt, "model.glb")
-    validate_glb(model)
+    validate_glb(model, self_contained=True)
     shutil.copy2(model, raw)
     info = receipt.get("info") or {}
     mesh, texture = info.get("mesh") or {}, info.get("texture") or {}

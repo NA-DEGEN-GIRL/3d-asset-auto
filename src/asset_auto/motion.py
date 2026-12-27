@@ -6,7 +6,6 @@ draft: judging and changing it stays with the agent.
 """
 
 import shutil
-from itertools import pairwise
 from pathlib import Path
 
 from filelock import FileLock
@@ -17,7 +16,9 @@ from .settings import executable
 from .store import Store, child, read_json, write_json
 
 SKELETON = Path(__file__).with_name("soma77.json")
-SOMA_JOINTS = frozenset(read_json(SKELETON)["joint_names"])
+SOMA_PARENTS = {name: None if parent < 0 else read_json(SKELETON)["joint_names"][parent]
+                for name, parent in zip(*(read_json(SKELETON)[key] for key in ("joint_names", "parents")), strict=True)}
+SOMA_JOINTS = frozenset(SOMA_PARENTS)
 REQUIRED_JOINTS = {"Hips", "Chest", "Head", "LeftArm", "LeftForeArm", "LeftHand", "RightArm",
                    "RightForeArm", "RightHand", "LeftLeg", "LeftShin", "LeftFoot", "RightLeg",
                    "RightShin", "RightFoot"}
@@ -33,6 +34,13 @@ def task(request, video=None):
         return None
     if request.video:
         return ["gemx", str(video), "--camera", request.camera]
+    if request.transition:
+        chosen = request.transition
+        arguments = ["transition", chosen.from_job, chosen.to_job, "--engine", chosen.engine]
+        for name in ("end_frame", "start_frame", "placement", "seconds", "prompt"):
+            if getattr(chosen, name) is not None:
+                arguments += ["--" + name.replace("_", "-"), str(getattr(chosen, name))]
+        return arguments
     arguments = ["kimodo", request.prompt]
     for name, value in (("seconds", request.duration_seconds), ("steps", request.diffusion_steps), ("seed", request.seed)):
         if value is not None:
@@ -56,19 +64,21 @@ def plan(root, request: MotionRequest):
     if missing := set(request.bone_map.values()) - names:
         raise ValueError(f"Mapped target bones do not exist: {sorted(missing)}")
     parents = {bone["name"]: bone.get("parent") for bone in rigs[0]["bones"]}
-    chains = [("Hips", "Chest", "Head")] + [
-        ("Chest", side + "Arm", side + "ForeArm", side + "Hand") for side in ("Left", "Right")
-    ] + [("Hips", side + "Leg", side + "Shin", side + "Foot") for side in ("Left", "Right")]
-    for chain in chains:
-        for ancestor, descendant in pairwise(chain):
-            current, seen = parents[request.bone_map[descendant]], set()
-            while current is not None and current != request.bone_map[ancestor]:
-                if current in seen or current not in parents:
-                    raise ValueError("Target rig hierarchy is incomplete or cyclic")
-                seen.add(current)
-                current = parents[current]
-            if current is None:
-                raise ValueError(f"Mapped {ancestor}/{descendant} order does not follow target hierarchy")
+    for descendant in request.bone_map:
+        # Every mapped joint, optional ones too, must sit below its nearest mapped SOMA ancestor.
+        ancestor = SOMA_PARENTS[descendant]
+        while ancestor is not None and ancestor not in request.bone_map:
+            ancestor = SOMA_PARENTS[ancestor]
+        if ancestor is None:
+            continue
+        current, seen = parents[request.bone_map[descendant]], set()
+        while current is not None and current != request.bone_map[ancestor]:
+            if current in seen or current not in parents:
+                raise ValueError("Target rig hierarchy is incomplete or cyclic")
+            seen.add(current)
+            current = parents[current]
+        if current is None:
+            raise ValueError(f"Mapped {ancestor}/{descendant} order does not follow target hierarchy")
     clips = {clip["name"] for clip in manifest["inspection"].get("animations", {}).get("clips", [])}
     if request.clip_name in clips:
         raise ValueError("Clip name already exists; choose a new name or explicitly edit the existing clip")
@@ -134,7 +144,11 @@ def fetch_motion(root, request, out, binding):
     bridge, folder, receipt = comfy_bridge.run_task(root, out, task(request, video), resume_with="resume-motion")
     if bridge["task"] not in MOTION_TASKS:
         raise ValueError(f"Bridge job {bridge['request_id']} is a {bridge['task']} job, not a motion")
+    if request.job_id and bridge["request_id"] != request.job_id:
+        raise ValueError("The recorded bridge job is not the one this request names")
     listed = {entry["filename"] for entry in receipt["files"]}
+    if "motion.npz" not in listed:
+        raise ValueError(f"Bridge job {bridge['request_id']} returned no motion.npz")
     files = []
     for name in MOTION_FILES:
         if name in listed:

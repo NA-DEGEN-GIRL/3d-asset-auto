@@ -14,9 +14,9 @@ Generate props, buildings and characters or edit existing models, with rigging, 
 | --- | --- | --- |
 | Generate a new 3D model | **TRELLIS.2** or **Pixal3D** | Local generation on your own machines through comfy-bridge, from one reference image or 2–4 directions including the front. Unless you say otherwise it runs TRELLIS.2 with the bridge's defaults; say “with Pixal3D” to choose the other. |
 | Model directly instead of generating | **Blender script** | **Only when you say “build it directly.”** Repeats a same-camera comparison with the reference and fixes. At most 6 rounds by default, and it ends earlier once the judge sees no fault left that any viewer would notice; say “use all six rounds” to use them all. State another number, or no limit until your criteria are met. Where possible, a judge other than the AI that built it decides every round. Without a limit that judge is required, and the run stops after 6 rounds in a row without improvement. You can also set a time, such as “3 hours at most.” Best for clear structures and resizable objects such as gates, machines and furniture. |
-| Paid 3D generation | **Tripo / Tripo3D API** | Selected **only when you say “use Tripo.”** Requires configured credentials and credits. |
+| Paid Tripo | **Tripo / Tripo3D API** | Used **only when you say “with Tripo.”** Generation, rigging, preset motion, part segmentation and texturing can each be given to it separately, also for a model made locally. It rigs quadrupeds, birds and other bodies too. Requires configured credentials and credits. |
 | Draft a rig | **SkinTokens** (comfy-bridge) | Used when a deforming mesh needs bones and skin weights. Existing rigs or Blender authoring are also valid choices. |
-| Human motion | **GEM-X** (video) · **Kimodo** (text) · the agent's own work | Say which motion you want and the agent chooses the method; you can also name one, such as “with GEM-X.” A video of that character performing the motion pins it down best. Automatic results are drafts and get corrected. Needs an already rigged humanoid. |
+| Human motion | **GEM-X** (video) · **Kimodo** (text) · the agent's own work | Say which motion you want and the agent chooses the method. **A method you name is followed**: “with GEM-X”, “with Kimodo”, “follow this video” or “make it by hand.” A video of that character performing the motion pins it down best. Automatic results are drafts and get corrected. Needs an already rigged humanoid. |
 | Edit geometry, materials, rigs or motion | **Blender** | Default local editor. Supports custom motion, clip edits/merging and task-appropriate `idle`, `walk`, `run` presets. |
 | Separate parts | **GeoSAM2** or an automatic split by shape (comfy-bridge) | To split by meaning, such as head or arm, the agent supplies names and points from inspected renders. A split by shape only numbers the parts. |
 | Hair strands and wind video | **AnyHair** | Installed **only on request** (Windows or Linux). Turns an existing hair mesh into strands for a video of hair in the wind or an Unreal file. It is not real-time game hair. |
@@ -36,7 +36,7 @@ These are **supported capabilities**, not a claim that everything is installed o
 - Eyes, teeth, hands, blurred skin and faceted outlines of a finished model can be refined with the same comparison. Every round is compared with the model before the changes, and the original stays when nothing got better. If the pose or proportions are wrong, generating again is better. Rig after refining.
 - Direct modelling takes longer than generation and uses many tokens. For furry animals, generation is recommended first. The comparison and round settings are in [direct modelling](direct-modelling.md).
 - Default inspection uses local renders. Add **“show it on the web”** when you want an app. Setup, inference and numerical checks are separate from actual quality approval.
-- An explicit Tripo request covers one standard generation per asset. The default `max_credits: 100` is a **local estimate guard**, not a server spending cap or permission for unlimited retries. Reference images are uploaded to Tripo. See [costs, credentials and recovery](../../../../docs/TRIPO.en.md).
+- An explicit Tripo request covers one standard generation per asset. Estimates: generation 40 credits (30 with the earlier H3.1), rig 25, one motion 10, segmentation 40, texture 10–20; one credit is $0.01. The default `max_credits: 100` is a **local estimate guard**, not a server spending cap or permission for unlimited retries. Reference images are uploaded to Tripo. See [costs, credentials and recovery](../../../../docs/TRIPO.en.md).
 - GPU selection, CPU threads and parallel Blender jobs follow the execution host's **private resource policy**. Busy selected resources cause waiting, not an automatic switch to another GPU. See [resource settings](../../../../docs/RESOURCES.en.md).
 
 ## Requests you can reuse
@@ -56,6 +56,12 @@ These are **supported capabilities**, not a claim that everything is installed o
 > `$3d-assets` Build this chair directly, with no round limit, until the back pattern matches the reference and it has at most 20,000 triangles.
 
 > `$3d-assets` Use Tripo to make a shield from these front and back images.
+
+> `$3d-assets` Rig this character with Tripo and add Tripo's walk.
+
+> `$3d-assets` Split this robot into head, torso, arms and legs with Tripo.
+
+> `$3d-assets` Take the motion from this video with GEM-X and put it on the character.
 
 > `$3d-assets` Make a video of this character smashing a rock with a hammer, then give it that motion. Refine it side by side with the video.
 
