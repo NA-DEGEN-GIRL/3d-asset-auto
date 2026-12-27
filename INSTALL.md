@@ -59,7 +59,7 @@ The pinned portable tool versions are defined in [scripts/bootstrap.py](scripts/
 
 ## 3. Inputs and verification
 
-Run one reference-image request as described in QUICKSTART and report the installation verified only after real inference succeeds. For a text-only request, the agent prepares a reference using its available image-generation tool. This runtime has no text-to-image service. If neither an image nor that capability is available, request a reference instead of constructing Blender primitives from the prompt.
+Run one reference-image request as described in QUICKSTART and report the installation verified only after real inference succeeds. For a text-only request, the agent prepares a reference with the optional `hub-imagegen` skill or, without it, the session's built-in image tool. This runtime has no text-to-image service. If neither an image nor that capability is available, request a reference instead of constructing Blender primitives from the prompt.
 
 Rigging, segmentation and human motion need no further installation: they are other tasks of the same gateway. See [rigging and segmentation](docs/CHARACTERS.en.md) and [human motion](docs/MOTION.en.md). Blender edits, object motion, the `idle`/`walk`/`run` presets and clip merging use no inference.
 

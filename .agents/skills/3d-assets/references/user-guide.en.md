@@ -16,18 +16,18 @@ Generate props, buildings and characters or edit existing models, with rigging, 
 | Model directly instead of generating | **Blender script** | **Only when you say “build it directly.”** Repeats a same-camera comparison with the reference and fixes. At most 6 rounds by default, and it ends earlier once the judge sees no fault left that any viewer would notice; say “use all six rounds” to use them all. State another number, or no limit until your criteria are met. Where possible, a judge other than the AI that built it decides every round. Without a limit that judge is required, and the run stops after 6 rounds in a row without improvement. You can also set a time, such as “3 hours at most.” Best for clear structures and resizable objects such as gates, machines and furniture. |
 | Paid Tripo | **Tripo / Tripo3D API** | Used **only when you say “with Tripo.”** Generation, rigging, preset motion, part segmentation and texturing can each be given to it separately, also for a model made locally. It rigs quadrupeds, birds and other bodies too. Requires configured credentials and credits. |
 | Draft a rig | **SkinTokens** (comfy-bridge) | Used when a deforming mesh needs bones and skin weights. Existing rigs or Blender authoring are also valid choices. |
-| Human motion | **GEM-X** (video) · **Kimodo** (text) · the agent's own work | Say which motion you want and the agent chooses the method. **A method you name is followed**: “with GEM-X”, “with Kimodo”, “follow this video” or “make it by hand.” A video of that character performing the motion pins it down best. Automatic results are drafts and get corrected. Needs an already rigged humanoid. |
+| Human motion | **GEM-X** (video) · **Kimodo** (text) · the agent's own work | Say which motion you want and the agent chooses the method. **A method you name is followed**: “with GEM-X”, “with Kimodo”, “follow this video” or “make it by hand.” “Use GEM-X where it helps” means it is considered first, and another method is used where it does not fit. A video of that character performing the motion pins it down best. Automatic results are drafts and get corrected. Needs an already rigged humanoid. |
 | Edit geometry, materials, rigs or motion | **Blender** | Default local editor. Supports custom motion, clip edits/merging and task-appropriate `idle`, `walk`, `run` presets. |
 | Separate parts | **GeoSAM2** or an automatic split by shape (comfy-bridge) | To split by meaning, such as head or arm, the agent supplies names and points from inspected renders. A split by shape only numbers the parts. |
 | Hair strands and wind video | **AnyHair** | Installed **only on request** (Windows or Linux). Turns an existing hair mesh into strands for a video of hair in the wind or an Unreal file. It is not real-time game hair. |
-| Prepare shape or motion references | Available **ImageGen**, optional **video generation** (`hub-videogen` skill: Muse Video or Grok Imagine) | Images inform shape/poses; video informs sequence/timing. Name a tool to choose it. A generated video can also feed GEM-X for a motion draft. |
+| Prepare shape or motion references | Image creation and editing (`hub-imagegen`), video generation (`hub-videogen`: Muse Video or Grok Imagine), video analysis (`hub-video-understanding`) | Images inform shape/poses; video informs sequence/timing. Name a tool to choose it. A generated video can also feed GEM-X for a motion draft. |
 | Validate a project or preview on the web | **Godot / Three.js** | Use for relevant destination-project checks or requested web previews. Neither is required on every job. |
 
 These are **supported capabilities**, not a claim that everything is installed or inference-tested on your host. Ask `Check which tools are available in this environment` for a read-only distinction between installation and verified execution.
 
 ## Defaults to remember
 
-- New meshes follow **reference image → local generation (TRELLIS.2 or Pixal3D) → Blender → render review**. For text requests, an available image tool prepares the reference first. Blender primitives do not replace inference.
+- New meshes follow **reference image → local generation (TRELLIS.2 or Pixal3D) → Blender → render review**. For text requests, `hub-imagegen` prepares the reference first. Blender primitives do not replace inference.
 - Say how detailed the result should be: **“preview”**, **“low-poly/lightweight”**, **“high quality”** or **“full source density”** selects a matching level, and saying nothing uses the local generator's default. A triangle count you state, or your project's budget, takes priority. This sets a triangle count, not hand-modelled low-poly topology, and thin walls or openwork such as buildings can collapse at low counts. Triangle counts per level, and the evidence, are in [generation choices](generation.md).
 - When a character's face or small patterns on gear matter, the texture is made at **2048** instead of the default 1024. Saying it is a character is enough, and the triangle count stays the same. If a face is smeared but the overall shape is right, raise the texture size before the triangle count.
 - Prepare several directions as **one image per direction**, with the same pose, scale and framing. Images need not be square: keep their original aspect ratio. Margins are added automatically, so do not add your own. The front is required, and front and back alone are enough. Cut a turnaround sheet into separate images first. Rules per engine are in [generation choices](generation.md#give-it-one-image-or-named-views).
@@ -39,9 +39,26 @@ These are **supported capabilities**, not a claim that everything is installed o
 - An explicit Tripo request covers one standard generation per asset. Estimates: generation 40 credits (30 with the earlier H3.1), rig 25, one motion 10, segmentation 40, texture 10–20; one credit is $0.01. The default `max_credits: 100` is a **local estimate guard**, not a server spending cap or permission for unlimited retries. Reference images are uploaded to Tripo. See [costs, credentials and recovery](../../../../docs/TRIPO.en.md).
 - GPU selection, CPU threads and parallel Blender jobs follow the execution host's **private resource policy**. Busy selected resources cause waiting, not an automatic switch to another GPU. See [resource settings](../../../../docs/RESOURCES.en.md).
 
+## How far a generated model is changed
+
+Only as far as you say. The result is inspected equally closely every time, and flaws that were left alone are reported with a render.
+
+| You say | What is changed |
+| --- | --- |
+| “use it as generated” | Shape, colour and texture stay; problems are only reported. You get the untouched GLB and one that is only placed on the floor and centred. |
+| nothing about it | Only what really fails the requested use, in one small repair. For example a hole visible from the normal view, or a web between the legs that ruins the walk. Face, proportions, hair and textures stay. If only a remade hand or face would solve it, it is left alone and you are told that the request is not met yet. |
+| “fix whatever is wrong” | Also faults anyone would notice, such as a smeared face or fused fingers, without asking. Sound areas stay as they are. If the whole form or pose is wrong, it is generated again locally. |
+| “refine it” | The whole look, compared with the original in every round. Takes longest. |
+
+This covers only the look of a generated model. Requested rigs and motion are made and corrected in every case. If “as generated” and rigging conflict because the mesh would have to change, you are asked first.
+
 ## Requests you can reuse
 
 > `$3d-assets` Make a stone house for a fantasy village. Inspect renders and deliver a GLB.
+
+> `$3d-assets` Make a zombie from this picture and fix whatever is wrong with it. Rig it and add idle, walk and attack. Use GEM-X where it helps.
+
+> `$3d-assets` Make a statue from this picture. Do not edit it; give it to me as generated.
 
 > `$3d-assets` Make this character so its clothes can be changed: body, clothes and hair as separate models.
 

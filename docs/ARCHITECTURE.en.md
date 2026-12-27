@@ -42,7 +42,7 @@ flowchart TD
     F --> REV[New revision: GLB, editable source, renders, records]
     REV --> L{LLM looks and judges}
 
-    L -- something to fix --> E[LLM edits<br/>shape, material, rig, motion, clip merge]
+    L -- something to fix, as far as requested --> E[LLM edits<br/>shape, material, rig, motion, clip merge]
     L -- needs a rig --> R1
     L -. "rig it with Tripo" .-> T2
     L -- split by meaning --> P[LLM looks at renders,<br/>names parts and sets points]

@@ -40,6 +40,17 @@ Rules for `views`, for both engines:
 {"asset_id": "tailor", "views": {"front": "/abs/front.png", "back": "/abs/back.png"}}
 ```
 
+## Prepare the reference image
+
+When no suitable image was supplied, create or edit one with the `hub-imagegen` skill. It owns the tool, account and recovery; ask it for a picture the generator can use:
+
+- One subject, whole and uncropped with a margin, on a plain background without scenery, text or a pedestal. Even light without hard shadows.
+- For a character that will be rigged, a relaxed A-pose seen from the front, with clear space between arms, torso and legs and with separated fingers.
+- For `views`, edit the accepted front image into each further direction, one image per direction, and keep design, pose, scale and framing. Compare the directions with each other before submitting.
+- To repair a reference, edit only the wrong part and name what must stay.
+
+Look at the picture before generating: missing limbs, fused fingers or cropped feet end up in the mesh.
+
 ## Say how good, not how to tune
 
 Translate the request into `detail`, into `triangle_budget` when the user or the target project gives a number, or into both. The adapter forwards only what the request states, as `--quality` and `--faces`. The bridge owns its defaults, what a preset means and the workflow behind it. It applies the target before UV mapping, so Blender normally has nothing left to remove.
@@ -65,7 +76,7 @@ For one TRELLIS.2 `image` of a character, a face, or gear with small painted det
 
 - Leave `atlas` unset for ordinary props and quick previews, and with `detail` `max` or `source`, which already bake 2048 and 4096.
 - `views` and Pixal3D already bake 2048 at the default resolution and reject the field.
-- If a face is smeared but the silhouette is right, raise `atlas` before the triangle count. Use `detail: "max"` when the shape also lacks detail. A rerun makes a new mesh, so review the shape again.
+- If a face is smeared but the silhouette is right, raise `atlas` before the triangle count. Use `detail: "max"` when the shape also lacks detail. A rerun makes a new mesh, so review the shape again; for a flaw in looks alone, offer it instead of starting it unless the user [left the fixes to you](../SKILL.md#how-far-to-change-a-generated-model).
 
 ```json
 {"asset_id": "tailor", "image": "/abs/front.png", "atlas": 2048}
@@ -89,4 +100,4 @@ For one TRELLIS.2 `image` of a character, a face, or gear with small painted det
 - `submission_unknown` means the gateway may have accepted the job. Resume it. If the gateway reports no such job, check it with `comfy-bridge doctor --json` before deciding to generate again.
 - `not_submitted` means the bridge refused the request before posting it: invalid input, a busy GPU, or a worker without the requested option (`NODE_INCOMPATIBLE`). Fix the cause and generate again.
 - The bridge's `receipt.json` and `mesh-report.json` stay under the revision's `bridge/` folder. They can name the worker device; keep them local. The manifest carries the engine, options, bridge and workflow versions, bridge warnings and source mesh counts only. Read `local_generation.warnings` before approving, and compare `workflow_version` when two runs differ.
-- A delivered GLB is still a draft: inspect the renders as usual, and read `local_generation.source_mesh.flagged_edges` as a hint about how fragile the source is under reduction.
+- Inspect the renders of a delivered GLB as usual; [how far to change it](../SKILL.md#how-far-to-change-a-generated-model) depends on the request. Read `local_generation.source_mesh.flagged_edges` as a hint about how fragile the source is under reduction.

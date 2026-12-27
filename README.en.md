@@ -2,11 +2,11 @@
 
 [한국어](README.md) | **English**
 
-Local tools for asking an LLM to generate, edit and review 3D assets. The default workflow is **reference image → generation through comfy-bridge (TRELLIS.2) → Blender processing → agent review of measurements and renders, with corrections → GLB delivery**. A destination game project is optional. The whole process and its defaults are in the [flow chart below](#flow-and-defaults).
+Local tools for asking an LLM to generate, edit and review 3D assets. The default workflow is **reference image → generation through comfy-bridge (TRELLIS.2) → Blender processing → agent review of measurements and renders, with necessary corrections → GLB delivery**. A destination game project is optional. The whole process and its defaults are in the [flow chart below](#flow-and-defaults).
 
 New meshes use TRELLIS.2 by default. **Tripo is a paid alternative only when the user explicitly selects Tripo/Tripo3D.** A configured key, missing GPU or failed local inference does not select it automatically. Do not replace requested image-to-3D inference with Blender primitives reconstructed from the reference. Procedural generation requires an explicit request; supplied meshes and existing revisions can be edited without generating a new mesh.
 
-The agent uses a supplied image or an available image-generation tool. This runtime does not include a text-to-image service. **Godot checks are for relevant destination projects; an interactive viewer or browser check requires a user request.** The default review uses local renders without a browser.
+The agent uses a supplied image or prepares one with the `hub-imagegen` skill. This runtime does not include a text-to-image service. **Godot checks are for relevant destination projects; an interactive viewer or browser check requires a user request.** The default review uses local renders without a browser.
 
 **Local AI inference belongs to `comfy-bridge`.** It sends model generation, rig drafts, part segmentation and human-motion drafts to your own Comfy3D server and runs them automatically. The one exception is the hair tool, used only on request. Looking, judging and correcting is done by the agent with this skill and Blender. A Tripo-generated model is also edited locally, without new paid work.
 
@@ -33,7 +33,11 @@ Request
  ▼
 [Agent] looks at the result and decides
  │
- ├─ needs a fix ────────── agent edits in Blender ↩
+ ├─ fix the model ──────── agent edits in Blender and reports the flaws it leaves
+ │   ├ default ─────────── only what fails the requested use ↩
+ │   ├ "fix what's wrong"  also faults anyone would notice ↩
+ │   ├ "refine it" ─────── the whole look, compared with the original ↩
+ │   └ "as generated" ──── no changes
  │
  ├─ needs a rig
  │   ├ default ─────────── comfy-bridge: SkinTokens ↩
@@ -60,6 +64,7 @@ Request
 | --- | --- | --- |
 | New model | TRELLIS.2, about 30,000 triangles, 1024 texture (2048 with several views). The agent raises it to 2048 for faces and small patterns | “with Pixal3D”, “10,000 triangles”, “maximum quality” |
 | New model, Tripo | H3.5 with texture and PBR, at most 40,000 triangles. **Estimated 40 credits** | “with H3.1” (estimated 30 credits) |
+| Fixing a generated model | Only what fails the requested use, in one small repair. Face, proportions and textures stay, and flaws are reported | “as generated”, “fix whatever is wrong”, “refine it” |
 | Direct modelling | At most 6 rounds, ending earlier when no visible fault is left | “only 3 rounds”, “until it meets the criteria” |
 | Existing file | Limit of 40,000 triangles. Above it a plain model is reduced; a rigged or animated one is left alone and the import stops with a message | “keep the source density”, “up to 100,000 triangles” |
 | Rigging | SkinTokens draft | “rig it with Tripo” (biped by default, quadrupeds and others possible, estimated 25 credits) |
@@ -86,7 +91,7 @@ Checked on 2026-12-27 against comfy-bridge 1.13.0 and Tripo's price list. The br
 | Make human motion from a video or text | [Making human motion](docs/MOTION.en.md): GEM-X, Kimodo or the agent's own work, applied to an existing rig as a new clip |
 | Protect shared GPUs and set CPU budgets | [Resource policy](docs/RESOURCES.en.md) — private operator settings and actual worker enforcement |
 | Define functional criteria and review each motion | [Quality](docs/QUALITY.en.md) |
-| Plan image/video references for difficult or creative motion | [Motion references](docs/MOTION_REFERENCES.en.md): initial design, video generation (`hub-videogen` skill), frame review and Blender application |
+| Plan image/video references for difficult or creative motion | [Motion references](docs/MOTION_REFERENCES.en.md): image and video skills (`hub-imagegen`, `hub-videogen`, `hub-video-understanding`), frame review and Blender application |
 | Author and review game effects | [game-vfx skill](.agents/skills/game-vfx/SKILL.md), [design and execution](docs/GAME_VFX_DESIGN.en.md), [VFX authoring and experiments](docs/VFX.en.md): choose authoring and playback for the destination project |
 | Evaluate the VFX skill in a fresh LLM session | [Independent-session testing](docs/VFX_TESTING.en.md): real requests, per-effect results and failure evidence |
 | Maintain the repository | [Agent instructions](AGENTS.md) |
@@ -133,7 +138,7 @@ The fire example is not fluid simulation, and the ice uses precomputed movement 
 
 For several motions, complete **references → authoring → multiview/playback review → repair and recheck for each clip**, then deliver them together. Repeated or side-swapped generated poses need diagnosis; use existing motion or video when images cannot resolve sequencing. Do not compress the entire requested set into one or two overview sheets. See [per-clip completion](docs/QUALITY.en.md#complete-each-requested-clip).
 
-For difficult or creative motion, plan image and temporal references during initial design. The `hub-videogen` skill from AI Account Hub (Muse Video or Grok Imagine) can film the character itself performing the motion, as a reference or as input for a GEM-X draft, after the video's structure and contacts are inspected. Video tools and FFmpeg are optional reference tools and are not added to the default installation.
+For difficult or creative motion, plan image and temporal references during initial design. The `hub-videogen` skill from AI Account Hub (Muse Video or Grok Imagine) can film the character itself performing the motion, as a reference or as input for a GEM-X draft, after the video's structure and contacts are inspected. The `hub-video-understanding` skill can report the order and times of events in footage. Video tools and FFmpeg are optional reference tools and are not added to the default installation.
 
 After a scoped clip edit, [compare preservation](docs/BLENDER.en.md#editing-one-clip-and-comparing-preservation). A data change calls for diagnosis: the tool does not replace pose/timing comparison of resampled motion or visual review.
 

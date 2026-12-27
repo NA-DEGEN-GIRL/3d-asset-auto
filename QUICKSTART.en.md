@@ -10,7 +10,7 @@ For paid Tripo, explicitly request “Use Tripo3D” and follow the [Tripo guide
 
 ## 1. Prepare a reference image
 
-Use a supplied image or have the agent prepare one with an available image-generation tool. The runtime's `prompt` field does not generate an image. If neither an image nor a suitable tool is available, report the missing reference.
+Use a supplied image or have the agent prepare one with the `hub-imagegen` skill. The runtime's `prompt` field does not generate an image. If neither an image nor a suitable tool is available, report the missing reference.
 
 Do not replace inference by reconstructing the image from Blender primitives. Use TRELLIS or explicitly selected Tripo. Procedural generation is an explicitly requested alternative.
 
@@ -133,6 +133,10 @@ Open the [local viewer](http://127.0.0.1:8765/), refresh the library, select an 
 ## Requests for an LLM
 
 > `$3d-assets` Make a prop from this image. Inspect its back as well, repair defects in new revisions, and deliver a GLB.
+
+> `$3d-assets` Make a zombie from this picture and fix whatever is wrong with it. Rig it and add idle, walk and attack. Use GEM-X where it helps.
+
+If you say nothing about fixes, only what fails the requested use is repaired and the rest is reported. [How far a model is changed](.agents/skills/3d-assets/references/user-guide.en.md#how-far-a-generated-model-is-changed) explains the choices from “as generated” to “refine it”.
 
 > `$3d-assets` Create a wooden chest for this project. Prepare a reference image, generate it with TRELLIS, and inspect the actual result.
 

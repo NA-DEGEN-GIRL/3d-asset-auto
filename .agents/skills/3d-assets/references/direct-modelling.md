@@ -65,7 +65,7 @@ uv run --no-sync python $TOOL status .work/direct/gate
 uv run --no-sync python $TOOL finish .work/direct/gate r05
 ```
 
-1. **Prepare.** Use the supplied reference or make one with an available image tool. Study enlarged cut-outs until you can describe the depth, not only the outline. `grid` draws the reference, and every crop you have set, under a grid numbered in its pixels; read coordinates there instead of estimating them. `start` also works without a reference; then there is nothing to match, so write criteria.
+1. **Prepare.** Use the supplied reference or make one with `hub-imagegen`. Study enlarged cut-outs until you can describe the depth, not only the outline. `grid` draws the reference, and every crop you have set, under a grid numbered in its pixels; read coordinates there instead of estimating them. `start` also works without a reference; then there is nothing to match, so write criteria.
 2. **Match the camera.** Write `points.json` with at least six recognisable points spread over height, width and depth: `[{"name": "left cap", "at": [-1.4, 0, 2.6], "pixel": [112, 14]}]`, `at` in metres as you plan to build it, `pixel` from the top left. The command prints how far off each point is. One bad point means a wrong pixel or position; many mean wrong proportions.
 3. **Set the views** in `direct.json`:
    - `crops`: `{"face": [x0, y0, x1, y1]}` in reference pixels, for the parts that decide the likeness.

@@ -2,7 +2,7 @@
 
 [한국어](QUALITY.md) | **English**
 
-Before authoring, define a few **observable acceptance criteria** for the request's core function and appearance. Specify what should be visible or absent at relevant distances, angles and states instead of only saying “natural.” Infer reasonable defaults from the request/project/model and record assumptions. Do not impose one anatomical, topology or motion checklist on every asset.
+Before authoring, define a few **observable acceptance criteria** for the request's core function and appearance. Specify what should be visible or absent at relevant distances, angles and states instead of only saying “natural.” Infer reasonable defaults from the request/project/model and record assumptions. Do not impose one anatomical, topology or motion checklist on every asset, and do not add looks nobody asked for. How far a generated model may be changed follows the [skill's levels](../.agents/skills/3d-assets/SKILL.md#how-far-to-change-a-generated-model).
 
 Use `features` to describe **representation → intended behavior → operating range/acceptance → limitations**. Surfaces, deformable meshes, rigid assemblies and skeletons are different choices. Similar rest appearances can behave differently at range limits or around other parts. Choose checks for the actual representation and use.
 
@@ -10,7 +10,7 @@ A narrow static edit may need only brief criteria and relevant renders. For repe
 
 ## Using motion references
 
-For complex, creative, unfamiliar or unclear motion, **plan image and temporal references during initial design**. Images clarify key poses and appearance; inspected existing motion/video or authorized video generation can clarify important transitions, rhythm and contact order. Do not wait for repeated failure before considering video. Use an available image-generation tool when pose sheets help, and follow [generated video reference guidance](MOTION_REFERENCES.en.md#video-generation) when animating a reference image. Reuse sufficient material and keep reference work within the task budget; simple clear edits do not require new media.
+For complex, creative, unfamiliar or unclear motion, **plan image and temporal references during initial design**. Images clarify key poses and appearance; inspected existing motion/video or authorized video generation can clarify important transitions, rhythm and contact order. Do not wait for repeated failure before considering video. Hand pose sheets, reference video and video analysis to the [image and video skills](MOTION_REFERENCES.en.md#skills-that-handle-images-and-video). Reuse sufficient material and keep reference work within the task budget; simple clear edits do not require new media.
 
 Define [the expression to retain per clip](MOTION_REFERENCES.en.md#turn-references-into-actual-edits), recording source paths/URLs, generated status, adopted/excluded panels or times and associated events. Do not lower targets to poses that are convenient for the current rig. Use staged diagnosis below to distinguish target/result differences, skeletal motion and surface deformation problems.
 

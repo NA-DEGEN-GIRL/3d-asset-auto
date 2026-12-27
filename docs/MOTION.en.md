@@ -6,7 +6,7 @@ There is one goal: **the requested motion reads on this character with the inten
 
 Only three rules are fixed.
 
-- **A method the user names is used.** “With GEM-X”, “with Kimodo”, “follow this video” or “make it by hand in Blender” is enough. If that method falls short of the goal, show the result and say what else could work instead of quietly switching.
+- **A method the user names is used.** “With GEM-X”, “with Kimodo”, “follow this video” or “make it by hand in Blender” is enough. If that method falls short of the goal, show the result and say what else could work instead of quietly switching. “Use GEM-X where it helps” is a preference, not an order: it is considered first for each motion, and another method is used where it does not fit.
 - Local inference runs through [comfy-bridge](CHARACTERS.en.md#inference-runs-in-comfy-bridge).
 - Paid Tripo is used only when the user names it.
 
@@ -29,7 +29,7 @@ Ask for **a video of that character performing the motion**. Giving a render or 
 - a fixed camera, one continuous shot, and the whole body in frame from head to feet
 - a plain background with only this character in the picture
 
-Follow [video generation](MOTION_REFERENCES.en.md#video-generation) for the video tool and its cost rules.
+Make the video with `hub-videogen`; [video generation](MOTION_REFERENCES.en.md#video-generation) covers the tool and its cost rules. To learn the order and times of events in a video, hand the [video analysis](MOTION_REFERENCES.en.md#video-analysis) to `hub-video-understanding`.
 
 ## Transfer to the rig
 

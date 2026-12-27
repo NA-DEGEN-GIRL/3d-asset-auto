@@ -1,6 +1,6 @@
 # 3D Asset Auto
 
-> Local-first 3D asset runtime: reference image → TRELLIS.2 through comfy-bridge → Blender → agent inspection and correction → GLB. comfy-bridge runs all local AI inference (generation, rig drafts, part segmentation, motion drafts) except the optional hair tool; the agent judges and edits. For human motion the agent chooses the means: GEM-X from a video, Kimodo from text, or its own work. Tripo is used only when explicitly selected by the user. Godot checks are project-dependent and interactive viewers require a user request.
+> Local-first 3D asset runtime: reference image → TRELLIS.2 through comfy-bridge → Blender → agent inspection and correction as far as requested → GLB. comfy-bridge runs all local AI inference (generation, rig drafts, part segmentation, motion drafts) except the optional hair tool; the agent judges and edits. For human motion the agent chooses the means: GEM-X from a video, Kimodo from text, or its own work. Tripo is used only when explicitly selected by the user. Godot checks are project-dependent and interactive viewers require a user request.
 
 Human guides are available in [English](README.en.md) and [한국어](README.md). Paired guides link to their other language at the top; the installation guide and agent/runtime references are written in English.
 
@@ -18,7 +18,7 @@ Human guides are available in [English](README.en.md) and [한국어](README.md)
 - [Blender editing and clips](docs/BLENDER.en.md): Trusted local scripts for object/custom motion, rig/weight/material changes, compatible clip merging, animation preservation and checkpoint recovery.
 - [Making human motion](docs/MOTION.en.md): One goal and free choice of means; GEM-X video motion, Kimodo text motion, transitions, transfer to an existing rig, clip preservation and recovery.
 - [Usage and quality](docs/QUALITY.en.md): Purpose-based functional criteria, representation limits, playback contracts, optional final-GLB motion assessment, critical frames and scoped evidence.
-- [Image and video motion references](docs/MOTION_REFERENCES.en.md): Initial design for complex/creative clips, optional video generation through the `hub-videogen` skill, timestamped frame review and comparison with the final motion.
+- [Image and video motion references](docs/MOTION_REFERENCES.en.md): Initial design for complex/creative clips, image, video and footage analysis through the `hub-imagegen`, `hub-videogen` and `hub-video-understanding` skills, timestamped frame review and comparison with the final motion.
 - [Surface diagnosis and finishing](docs/FINISHING.en.md): Locate the first damaged processing stage, distinguish seams/holes/fragments, and reuse a repair workflow only under matching conditions.
 - [Clip preservation comparison](docs/BLENDER.en.md#editing-one-clip-and-comparing-preservation): Read-only `compare-animations` / `compare_asset_animations`, declared clip edits, exact time/channel/model differences and limits of preservation evidence.
 

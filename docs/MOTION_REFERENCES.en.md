@@ -2,14 +2,28 @@
 
 [한국어](MOTION_REFERENCES.md) | **English**
 
-For complex or creative animation, choose image and temporal references during initial design. Image tools such as ImageGen clarify key poses and appearance; existing motion, recorded footage or generated video can clarify transitions, rhythm and contact events. Do not reserve video for repeated failures. Reuse sufficient inspected material; new images and videos are not mandatory for every motion.
+For complex or creative animation, choose image and temporal references during initial design. Images clarify key poses and appearance; existing motion, recorded footage or generated video can clarify transitions, rhythm and contact events. Do not reserve video for repeated failures. Reuse sufficient inspected material; new images and videos are not mandatory for every motion.
 
 This guide covers collecting references and comparing them with the final motion. Extracting a 3D motion draft from a video (GEM-X) and the command that puts it on a rig are in [making human motion](MOTION.en.md). Building the motion yourself after watching the video, or starting from a draft, is a free choice.
+
+## Skills that handle images and video
+
+`3d-assets` and `game-vfx` hand image and video work to the **skills of [AI Account Hub](https://github.com/NA-DEGEN-GIRL/ai-account-hub)**.
+
+| Work | Skill | What to specify from here |
+| --- | --- | --- |
+| Create or edit modelling, pose and effect reference images, and textures | `hub-imagegen` | Use, framing and background; for edits, what must stay unchanged |
+| Generate motion and effect reference video | `hub-videogen` | The shot conditions under [video generation](#video-generation) |
+| Analyze footage and understand motion | `hub-video-understanding` | The question and time window, see [video analysis](#video-analysis) |
+
+Follow each skill for tool, account and model choice, input limits, job keys, status checks and recovery; do not copy its rules here. The skill also decides between a matching tool of the current session and the Hub MCP. Input images and video are sent to the provider, so pass on any no-upload and cost limits. This runtime carries no image or video generation code or MCP of its own, and these skills are not required dependencies.
+
+If a skill is not installed but the Account Hub MCP is connected, read the same instructions from the `account-hub://skills/SKILL_NAME/SKILL.md` resource. If neither is present, the session's own built-in tool for that work may be used under that tool's instructions. If no route is available, say so and continue with supplied material. Do not work around it with another router or CLI, or install or register an MCP server unasked.
 
 ## Turn references into actual edits
 
 1. **Define the expression to retain per clip.** Alongside playback, travel and contact conditions, select observable targets from the motion's defining extreme poses/silhouettes, important part trajectories, torso/limb or connected-part lead and follow, and acceleration/deceleration. Preparation/action/recovery labels alone are insufficient. Preserve the amplitude and rhythm of broad gestures and the restraint of subtle idle motion; do not enlarge every clip.
-2. **Prepare a consistent source image.** Reuse supplied material, inspected pose images or a render of the actual target model. When new poses lack sufficient references, create per-clip material with ImageGen or another available image tool during initial design. Show necessary limbs/equipment and room for movement; inspect source defects first.
+2. **Prepare a consistent source image.** Reuse supplied material, inspected pose images or a render of the actual target model. When new poses lack sufficient references, create per-clip material with `hub-imagegen` during initial design. Show necessary limbs/equipment and room for movement; inspect source defects first.
 3. **Use video for relevant temporal questions.** Generate one clip or connected interval with a fixed camera, readable background and continuous action at the intended speed. If dividing a clip into intervals, identify shared events and inspect boundaries. Do not blindly apply a video skill's cinematic camera/cut defaults to motion studies.
 4. **Separate accepted and rejected observations.** Inspect progression and neighboring event frames with timestamps. Look for side swaps, disappearance/duplication, shape drift, occluded contacts, cropped equipment and excessive holds. Distinguish intended exaggeration from shape errors, impossible poses and unknown depth; record exclusions and reasons. Check actual periods and multiple-cycle boundaries for loops. Smooth video alone cannot approve physics, grips or looping.
 5. **Implement the adopted expression on the actual rig.** Interpret it for target proportions, equipment and gameplay purpose, but test target poses and paths on the actual rig and use [staged diagnosis](QUALITY.en.md#staged-rig-and-motion-diagnosis) to locate differences. Choose timing-only edits when the request is limited to timing or the adopted poses/trajectories are already satisfied; do not relabel missing required expression as a completed timing study. Record the actual edit scope and keep skeleton, equipment, contact constraints, corrective morphs and usage-event times coordinated.
@@ -24,22 +38,26 @@ Record event correspondence between reference and target times. If duration or s
 
 ## Video generation
 
-Make video for motion references in `3d-assets` and effect references in `game-vfx` with the **`hub-videogen` skill from [AI Account Hub](https://github.com/NA-DEGEN-GIRL/ai-account-hub)**. Follow that skill for tool and account choice, opening/intermediate/closing images, job keys, status checks and recovery; do not copy its rules here. This runtime carries no video-generation code or MCP of its own, and the skill is not a required dependency.
-
-Add the following to the request.
+Add the following to a `hub-videogen` request.
 
 - **The target character:** give a render or the concept art of the character that will perform the motion as the first image, and say that this character performs it. The movement then fits its body and clothes, so less changes in the transfer. A video of a person works too.
 - **Shots for motion studies:** ask in the prompt for a fixed camera, one subject in the picture, the whole body in frame from head to feet, a readable background and one continuous shot. Set the duration and aspect ratio to suit the motion and source image instead of relying on defaults. For motion shorter than the automatic route's minimum, request that minimum and state when the action starts and ends.
 - **Frame images:** when using several, keep their aspect ratio, camera and background consistent. Requested states and times are not exact locks, so check the frames at those moments and look for an unwanted cut into the ending.
 - **Cost and uploads:** requests use subscription allowance or paid billing and send the input images to the provider. Honor no-upload and cost limits, and do not reconfirm the same authorized scope. A new take because the clip is unsatisfying also stays within the authorized count.
 
-If the skill is not installed but the Account Hub MCP is connected, read the same instructions from the `account-hub://skills/hub-videogen/SKILL.md` resource. If neither is present, a Muse or Grok session may use its own built-in video tool, following that tool's instructions and the limits above. Otherwise, or if the skill allows no available route, say so and continue with existing material. Do not work around it with another router or CLI, or install or register an MCP server unasked.
-
 If the user names a video tool the skill does not cover, use only that tool and report a failure instead of switching. Without the skill, too, never resubmit after a timeout or unclear result; check the original job.
+
+## Video analysis
+
+When you need to know **what happens when** in supplied or generated footage, use `hub-video-understanding`: the order of events, when a foot lands and lifts, the length of a cycle, an unwanted cut. It can also compare the reference with your result clip rendered as a video at the same speed.
+
+- **Ask a narrow question.** Name the events of this clip, the time window and the comparison criteria instead of asking for a general summary.
+- **Answers rest on sampled frames.** Times are approximate and brief events can be missed. For contact moments, pose comparison or penetration, look at the original frames yourself as described below. Through the Hub you receive a written answer with evidence times, not the frames.
+- **Not its job:** [GEM-X](MOTION.en.md) extracts 3D motion from a video, and FFprobe reads plain duration or frame rate. An analysis answer does not replace the [multi-angle review](QUALITY.en.md#staged-rig-and-motion-diagnosis) of the final GLB.
 
 ## Preserve outputs and inspect frames
 
-Use a clip only when it meets the skill's completion conditions. The Hub deletes files after its retention period, so **copy the clip into local work**, verify that it decodes, and keep its SHA256, source image/prompt, the tool and route used, and the job key. Record the key before submitting, or the returned job ID when a built-in tool has no key. Do not regenerate a completed video because a later metadata write failed.
+Use an image or clip only when it meets the skill's completion conditions. The Hub deletes files after its retention period, so **copy the file into local work**, verify that it decodes, and keep its SHA256, source image/prompt, the tool and route used, and the job key. Record the key before submitting, or the returned job ID when a built-in tool has no key. Do not regenerate a completed video because a later metadata write failed.
 
 When available, FFprobe/FFmpeg can read actual duration, frame rate and timestamps and extract review frames. These examples read an existing video; prepare the output directory first.
 
