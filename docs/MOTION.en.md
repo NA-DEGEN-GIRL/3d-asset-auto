@@ -14,7 +14,7 @@ Only three rules are fixed.
 
 | Starting point | Input | What to know |
 | --- | --- | --- |
-| **GEM-X** | A video of one person | Takes the order and timing straight from the video, which pins down a motion more exactly than words. Hidden limbs, fingers and hands holding tools are unreliable. |
+| **GEM-X** | A video of one person | Takes the order and timing straight from the video, which pins down a motion more exactly than words. With a video at hand, or one that can be made, it usually beats Kimodo. Hidden limbs, fingers and hands holding tools are unreliable. |
 | **Kimodo** | Text | Makes 1–10 seconds of motion without a video. Suits drafts of common motions. |
 | **Transition** | Two job IDs from the rows above | Joins two motions. Write `transition` in the request. |
 | **The agent's own work** | Its understanding of a video or images, existing clips | It can build the motion from scratch after watching a video, or change a result from above. Non-human bodies, exaggerated motion and tool use may be better served this way. |
