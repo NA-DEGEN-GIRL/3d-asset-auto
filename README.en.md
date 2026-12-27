@@ -2,7 +2,7 @@
 
 [한국어](README.md) | **English**
 
-Local tools for asking an LLM to generate, edit and review 3D assets. The default workflow is **reference image → generation through comfy-bridge (TRELLIS.2) → Blender processing → agent review of measurements and renders, with corrections → GLB delivery**. A destination game project is optional. The full flow chart is in the [architecture guide](docs/ARCHITECTURE.en.md).
+Local tools for asking an LLM to generate, edit and review 3D assets. The default workflow is **reference image → generation through comfy-bridge (TRELLIS.2) → Blender processing → agent review of measurements and renders, with corrections → GLB delivery**. A destination game project is optional. The whole process and its defaults are in the [flow chart below](#flow-and-defaults).
 
 New meshes use TRELLIS.2 by default. **Tripo is a paid alternative only when the user explicitly selects Tripo/Tripo3D.** A configured key, missing GPU or failed local inference does not select it automatically. Do not replace requested image-to-3D inference with Blender primitives reconstructed from the reference. Procedural generation requires an explicit request; supplied meshes and existing revisions can be edited without generating a new mesh.
 
@@ -10,7 +10,66 @@ The agent uses a supplied image or an available image-generation tool. This runt
 
 **Local AI inference belongs to `comfy-bridge`.** It sends model generation, rig drafts, part segmentation and human-motion drafts to your own Comfy3D server and runs them automatically. The one exception is the hair tool, used only on request. Looking, judging and correcting is done by the agent with this skill and Blender. A Tripo-generated model is also edited locally, without new paid work.
 
-**For human motion only the goal is set; the agent chooses the means.** It can take motion from a video (GEM-X), make it from text (Kimodo), build it itself after watching a video, or combine these. Automatic motion is a draft that is reviewed and corrected for the character. See [making human motion](docs/MOTION.en.md).
+**For human motion only the goal is set; the agent chooses the means.** It can take motion from a video (GEM-X), make it from text (Kimodo), build it itself after watching a video, or combine these. A method you name, such as “with GEM-X”, is followed. Automatic motion is a draft that is reviewed and corrected for the character. See [making human motion](docs/MOTION.en.md).
+
+## Flow and defaults
+
+Saying the words in quotes takes that path. Otherwise the path marked “default” is used.
+
+```text
+Request
+ │
+ ▼
+[Agent] sets the goal and acceptance criteria, chooses a method
+ │
+ ├─ default ────────────── comfy-bridge: generation (default TRELLIS.2 / "with Pixal3D")
+ ├─ "with Tripo" ───────── Tripo API: generation (paid, default H3.5 / "with H3.1")
+ ├─ "build it directly" ── agent models in Blender (default: up to 6 compared rounds)
+ └─ existing file ──────── import
+ │
+ ▼
+[Blender] clean up · render · check → save a new revision   ◀── every ↩ below returns here
+ │
+ ▼
+[Agent] looks at the result and decides
+ │
+ ├─ needs a fix ────────── agent edits in Blender ↩
+ │
+ ├─ needs a rig
+ │   ├ default ─────────── comfy-bridge: SkinTokens ↩
+ │   └ "with Tripo" ────── Tripo API: rigging (paid) ↩
+ │
+ ├─ split into parts
+ │   ├ by meaning ──────── agent points at the parts → comfy-bridge: GeoSAM2 ↩
+ │   ├ by shape ────────── comfy-bridge: automatic split ↩
+ │   └ "with Tripo" ────── Tripo API: segmentation (paid) ↩
+ │
+ ├─ needs motion ───────── only the goal is set, the agent picks the method (a named method is followed)
+ │   ├ video ───────────── comfy-bridge: GEM-X ↩
+ │   ├ text ────────────── comfy-bridge: Kimodo ↩
+ │   ├ join two motions ── comfy-bridge: transition ↩
+ │   ├ own work ────────── agent watches a video and animates in Blender ↩
+ │   └ "with Tripo" ────── Tripo API: motion preset (paid, only on a Tripo rig) ↩
+ │
+ ├─ hair on request ────── AnyHair (not through the bridge) → wind video / Unreal file
+ │
+ └─ accepted ───────────── GLB delivery
+```
+
+| Step | When you say nothing | Ways to change it |
+| --- | --- | --- |
+| New model | TRELLIS.2, about 30,000 triangles, 1024 texture (2048 with several views). The agent raises it to 2048 for faces and small patterns | “with Pixal3D”, “10,000 triangles”, “maximum quality” |
+| New model, Tripo | H3.5 with texture and PBR, at most 40,000 triangles. **Estimated 40 credits** | “with H3.1” (estimated 30 credits) |
+| Direct modelling | At most 6 rounds, ending earlier when no visible fault is left | “only 3 rounds”, “until it meets the criteria” |
+| Existing file | Limit of 40,000 triangles. Above it a plain model is reduced; a rigged or animated one is left alone and the import stops with a message | “keep the source density”, “up to 100,000 triangles” |
+| Rigging | SkinTokens draft | “rig it with Tripo” (biped by default, quadrupeds and others possible, estimated 25 credits) |
+| Splitting into parts | GeoSAM2 when named parts are needed, a split by shape when separate pieces are enough | “split it with Tripo” (estimated 40 credits) |
+| Human motion | The agent picks the method, usually GEM-X when there is a video. The character's own posture and its travel are kept. Kimodo makes 3 seconds | “with GEM-X”, “5 seconds”, “in place” |
+| Simple walk | `walk`, in place, authored in Blender without inference | “make it run”, “an idle” |
+| Tripo cost guard | Up to an estimated 100 credits per job. It does not cap the actual charge | “within 30 credits” |
+| Delivery | GLB, Blender source, renders from five directions. No game engine check and no web viewer | “check it in Godot”, “show it on the web” |
+
+Checked on 2026-12-27 against comfy-bridge 1.13.0 and Tripo's price list. The bridge owns the defaults of local generation and Kimodo, so they can change with its version. Tripo is used only when you say so, and generation, rigging, segmentation and motion are chosen separately. The [architecture guide](docs/ARCHITECTURE.en.md) has a flow chart with the role of each file.
 
 ## Documentation
 
