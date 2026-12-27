@@ -11,6 +11,7 @@ Generate props, buildings and characters or edit existing models, with rigging, 
 | Goal | Model or tool | Selection and role |
 | --- | --- | --- |
 | Generate a new 3D model | **TRELLIS.2** or **Pixal3D** | Local generation on your own machines through comfy-bridge, from one reference image or 2–4 directions including the front. Unless you say otherwise it runs TRELLIS.2 with the bridge's defaults; say “with Pixal3D” to choose the other. |
+| Model directly instead of generating | **Blender script** | **Only when you say “build it directly.”** Repeats a same-camera comparison with the reference and fixes. At most 6 rounds by default, and it ends earlier once the judge sees no fault left that any viewer would notice; say “use all six rounds” to use them all. State another number, or no limit until your criteria are met. Where possible, a judge other than the AI that built it decides every round. Without a limit that judge is required, and the run stops after 6 rounds in a row without improvement. You can also set a time, such as “3 hours at most.” Best for clear structures and resizable objects such as gates, machines and furniture. |
 | Paid 3D generation | **Tripo / Tripo3D API** | Selected **only when you say “use Tripo.”** Requires configured credentials and credits. |
 | Draft a rig | **SkinTokens** | Install when a deforming mesh needs bones and skin weights. Existing rigs or Blender authoring are also valid choices. |
 | Generate human motion | **Kimodo-SOMA-RP-v1.1** | Selected **only when you say “use Kimodo.”** Generates local text-conditioned motion for an already rigged humanoid, followed by Blender refinement. |
@@ -30,6 +31,8 @@ These are **supported capabilities**, not a claim that everything is installed o
 - Prepare several directions as **one image per direction**, with the same pose, scale and framing. Images need not be square: keep their original aspect ratio. Margins are added automatically, so do not add your own. The front is required, and front and back alone are enough. Cut a turnaround sheet into separate images first. Rules per engine are in [generation choices](generation.md#give-it-one-image-or-named-views).
 - **Choose Tripo and Kimodo explicitly and independently.** A Tripo mesh does not select Kimodo or paid Tripo processing automatically. Kimodo does not generate meshes or rig characters.
 - Editing existing models does not require regeneration. Static props stay unrigged; procedural new meshes are used when you request that approach.
+- Eyes, teeth, hands, blurred skin and faceted outlines of a finished model can be refined with the same comparison. Every round is compared with the model before the changes, and the original stays when nothing got better. If the pose or proportions are wrong, generating again is better. Rig after refining.
+- Direct modelling takes longer than generation and uses many tokens. For furry animals, generation is recommended first. The comparison and round settings are in [direct modelling](direct-modelling.md).
 - Default inspection uses local renders. Add **“show it on the web”** when you want an app. Setup, inference and numerical checks are separate from actual quality approval.
 - An explicit Tripo request covers one standard generation per asset. The default `max_credits: 100` is a **local estimate guard**, not a server spending cap or permission for unlimited retries. Reference images are uploaded to Tripo. See [costs, credentials and recovery](../../../../docs/TRIPO.en.md).
 - GPU selection, CPU threads and parallel Blender jobs follow the execution host's **private resource policy**. Busy selected resources cause waiting, not an automatic switch to another GPU. See [resource settings](../../../../docs/RESOURCES.en.md).
@@ -43,6 +46,12 @@ These are **supported capabilities**, not a claim that everything is installed o
 > `$3d-assets` Make this potion bottle with Pixal3D, lightweight for a mobile game.
 
 > `$3d-assets` Make a shield from these front and back images.
+
+> `$3d-assets` Build this iron gate directly, without generating it. The gate must really open and its width must be adjustable. Up to 10 rounds.
+
+> `$3d-assets` Refine the goblin you just made: clear eyes and teeth, rounder nose and ears, at most 100,000 triangles.
+
+> `$3d-assets` Build this chair directly, with no round limit, until the back pattern matches the reference and it has at most 20,000 triangles.
 
 > `$3d-assets` Use Tripo to make a shield from these front and back images.
 

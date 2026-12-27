@@ -11,7 +11,7 @@ This is the one place that says which generator runs. Callers such as `game-vfx`
 | 2 | TRELLIS.2 | Local default. | `engine: "trellis"` (default) |
 | 2 | Pixal3D | The user names it. | `engine: "pixal3d"` |
 
-Also available: `provider: "import"` for a supplied mesh, `provider: "procedural"` only when the user asks for procedural geometry, and `provider: "trellis"`, the direct trellis.cpp runtime for a host that has no gateway.
+Also available: `provider: "import"` for a supplied mesh, `provider: "procedural"` only when the user asks for procedural geometry (assembled primitives), [direct modelling](direct-modelling.md) by script only when the user asks to build the model directly, and `provider: "trellis"`, the direct trellis.cpp runtime for a host that has no gateway.
 
 - Pick the path before submitting. A failed or poor job is not a reason to move to Tripo, and a host without `comfy-bridge` does not silently use trellis.cpp: read `doctor` (`providers.local`, `providers.trellis`) and select the path the host actually has.
 - "Local" means the operator's own hardware. The gateway can be another of their machines, so the reference image is sent to it. The gateway queues its own GPUs; the local `trellis` resource policy and GPU lock apply to the direct trellis.cpp path, not to bridge jobs. Blender work stays under the local Blender policy.

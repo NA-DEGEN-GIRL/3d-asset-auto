@@ -49,6 +49,7 @@ To delegate installation, provide the repository URL and ask:
 | Default image-to-3D | TRELLIS.2 (default) or Pixal3D from one reference image or 2–4 directions including the front, submitted through comfy-bridge to your own Comfy3D gateway; a host without a gateway runs trellis.cpp directly with `provider: "trellis"` (NVIDIA GPU) |
 | Explicit Tripo generation | One image or 2–4 named views including the front; paid standard PBR generation |
 | Procedural modeling | Explicitly requested blockouts or dimension-based assemblies |
+| Direct modelling (explicit) | Build from nothing with a Blender script and correct it against the reference through the same camera. At most 6 rounds by default, a chosen number, or unlimited until a separate judge finds the criteria met. The same loop can refine weak parts of a generated model; [method and comparison](.agents/skills/3d-assets/references/direct-modelling.md) |
 | Import | GLB/Blend; `character` preserves rigs/clips, `animated` preserves unrigged object/morph clips |
 | Static edits | Named-object rename, size, position, material, normals and small-gap welding |
 | Local rigging | Learned SkinTokens skeleton/weights transferred to the original mesh |
