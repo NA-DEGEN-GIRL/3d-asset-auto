@@ -2,7 +2,7 @@
 
 **한국어** | [English](TRIPO.en.md)
 
-기본 생성기는 로컬 TRELLIS.2입니다. **사용자가 Tripo/Tripo3D 사용을 명시한 작업에만** `provider: "tripo"`를 선택합니다. 키가 있거나 GPU가 부족하거나 멀티뷰 이미지가 있다는 이유로 자동 전환하지 않습니다. Tripo는 입력 이미지를 외부 서비스로 업로드하고 유료 크레딧을 사용합니다.
+기본 생성기는 comfy-bridge로 실행하는 TRELLIS.2입니다. **사용자가 Tripo/Tripo3D 사용을 명시한 작업에만** `provider: "tripo"`를 선택합니다. 키가 있거나 GPU가 부족하거나 멀티뷰 이미지가 있다는 이유로 자동 전환하지 않습니다. Tripo는 입력 이미지를 외부 서비스로 업로드하고 유료 크레딧을 사용합니다.
 
 이미지 생성 어댑터는 단일 이미지 또는 정면 포함 2–4방향 이미지로 정적 메시를 생성한 뒤, Blender 후처리·5방향 렌더·GLB 출력으로 연결합니다. **Tripo 생성 선택이 Tripo 편집 선택을 뜻하지는 않습니다.** 이후에는 [로컬 Blender 편집·클립 병합](BLENDER.md)이나 [리깅 초안·부품 분리](CHARACTERS.md)를 사용하고, 아래 유료 후처리는 별도로 명시한 경우에만 선택합니다. Godot나 웹 뷰어는 자동 실행하지 않습니다. 텍스트 직접 생성과 고급 생성 품질 옵션은 아직 제공하지 않습니다.
 
@@ -10,7 +10,7 @@
 
 ## 설치와 키
 
-이미 기본 시스템을 설치했다면 도구를 다시 받을 필요가 없습니다. Tripo 전용 설치는 [INSTALL의 Tripo 절차](../INSTALL.md#optional-tripo-cloud-provider)를 따릅니다. Python과 Blender가 필요하며, 로컬 NVIDIA GPU·CUDA·TRELLIS 가중치는 필요하지 않습니다.
+이미 기본 시스템을 설치했다면 도구를 다시 받을 필요가 없습니다. Tripo 전용 설치는 [INSTALL의 Tripo 절차](../INSTALL.md#optional-tripo-cloud-provider)를 따릅니다. Python과 Blender가 필요하며, comfy-bridge는 필요하지 않습니다.
 
 아래 중 하나로 키를 설정합니다:
 

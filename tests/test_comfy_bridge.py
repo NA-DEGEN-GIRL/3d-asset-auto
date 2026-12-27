@@ -267,7 +267,7 @@ def test_failure_before_submission_is_reported_as_such_and_cannot_be_resumed(hos
     with pytest.raises(RuntimeError, match="rejected the request before submission") as failure:
         pipeline.generate(host, AssetSpec(asset_id="prop", image="reference.png"))
     revision = str(failure.value).rsplit("revision=", 1)[1].rstrip(")")
-    with pytest.raises(comfy_bridge.BridgeError, match="submit a new generate request"):
+    with pytest.raises(comfy_bridge.BridgeError, match="submit a new"):
         pipeline.resume_generation(host, "prop", revision)
     assert len(bridge.submissions()) == 1 and not any(call[0] == "fetch" for call in bridge.calls)
 
@@ -365,12 +365,12 @@ def test_child_revisions_inherit_local_generation(host, monkeypatch):
     assert child["local_generation"] == parent["local_generation"]
 
 
-def test_missing_cli_names_the_direct_alternative_and_plan_is_offline(host, monkeypatch):
+def test_missing_cli_is_named_and_plan_is_offline(host, monkeypatch):
     monkeypatch.undo()
     monkeypatch.setattr(comfy_bridge.shutil, "which", lambda name: None)
     monkeypatch.delenv("ASSET_AUTO_COMFY_BRIDGE", raising=False)
     described = comfy_bridge.capability(host)
-    assert not described["available"] and "provider: trellis" in described["reason"]
+    assert not described["available"] and "Install and configure" in described["reason"]
     monkeypatch.setattr(comfy_bridge, "run_cli", lambda *args, **kwargs: pytest.fail("plan must not run the CLI"))
     monkeypatch.setattr(comfy_bridge, "capability", lambda root: {"available": False})
     proposed = comfy_bridge.plan(host, AssetSpec(asset_id="prop", image="reference.png", detail="high"))

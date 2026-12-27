@@ -39,9 +39,10 @@ Linux에서는 사용 가능한 python3로 래퍼를 실행해도 된다.
 
 3D 편집·애니메이션·GLB 처리에는 Blender를 준비한다. 화면 없는 Linux에서도
 Cycles CPU 렌더를 사용할 수 있지만 실제 설치 버전으로 가져오기·내보내기·
-렌더를 검증해야 한다. TRELLIS/CUDA, SkinTokens, GeoSAM2 및 명시적으로 선택한
-Kimodo/Tripo는 저장소 INSTALL.md의 해당 설치만 따른다.
-Blender 후처리 준비와 GPU 모델 생성 준비는 별개다.
+렌더를 검증해야 한다. 로컬 AI 추론은 사용자의 게이트웨이에 연결된
+`comfy-bridge`로 하므로 이 호스트에는 추론용 GPU나 모델이 필요 없다.
+연결은 `comfy-bridge doctor --json`으로 확인한다. 명시적으로 선택한 Tripo는
+저장소 INSTALL.md를 따른다. Blender 후처리 준비와 모델 생성 준비는 별개다.
 일부 배포판 Blender는 OpenImageDenoiser가 빠져 CPU 미리보기 렌더가 실패한다.
 이 경우 python scripts/bootstrap.py --only blender로 검증된 공식 포터블 버전을
 런타임의 .runtime 아래에 설치하고 실제 렌더를 다시 확인한다. 시스템 패키지는 유지한다.

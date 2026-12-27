@@ -107,18 +107,14 @@ def capabilities(root):
         "trellis": {"multiview": False, "local": True, "backend": "direct trellis.cpp"},
         "tripo": {"multiview": True, "local": False},
     }
-    from .kimodo_runtime import capability as motion_available
-    from .local_parts import available as parts_available
-    from .local_rig import capability as rig_available
-
-    local_rig = rig_available(root)
-    local_parts = parts_available(root)
+    # Rigging, part masks and human motion are bridge tasks, like generation.
+    bridge = {"available": result["providers"]["local"], "provider": "local", "through": "comfy-bridge",
+              "gateway_checked": False}
+    tripo_option = {"available": result["providers"]["tripo"], "explicit_selection_required": True}
     blender_available = result["tools"]["blender"]["available"]
-    result["rigging"] = {
-        "available": blender_available and local_rig["available"], "provider": "local", "backend": "skintokens",
-        "installation": local_rig, "local_character_import": blender_available,
-        "local_rig_editing": {"available": blender_available, "command": "blender-edit"},
-        "tripo_option": {"available": result["providers"]["tripo"], "explicit_selection_required": True},
+    result["rigging"] = bridge | {
+        "backend": "skintokens", "local_character_import": blender_available,
+        "local_rig_editing": {"available": blender_available, "command": "blender-edit"}, "tripo_option": tripo_option,
     }
     result["animation"] = {
         "available": blender_available, "provider": "local", "presets": ["idle", "walk", "run"],
@@ -126,8 +122,9 @@ def capabilities(root):
         "preset_clips_per_request": 1,
         "preset_behavior": "add or replace one named clip while preserving other clips",
         "preset_method": "procedural inverse kinematics",
-        "text_to_motion": motion_available(root) | {"command": "text-motion", "plan_command": "text-motion-plan",
-                                                    "requires": "existing humanoid rig and observed SOMA bone map"},
+        "human_motion": bridge | {"command": "motion", "plan_command": "motion-plan",
+                                  "sources": {"video": "GEM-X", "prompt": "Kimodo", "job_id": "an earlier bridge motion job"},
+                                  "requires": "existing humanoid rig and observed SOMA bone map"},
         "custom_authoring": {"available": blender_available, "command": "blender-edit",
                              "supports": ["skeletal animation", "rigid object animation", "multiple clips"]},
         "clip_merge": {"available": blender_available, "command": "merge-animations",
@@ -135,7 +132,7 @@ def capabilities(root):
         "clip_comparison": {"available": True, "command": "compare-animations", "read_only": True,
                             "requires": "two GLB files and declared intended clip changes",
                             "automatic_visual_approval": False},
-        "tripo_option": {"available": result["providers"]["tripo"], "explicit_selection_required": True},
+        "tripo_option": tripo_option,
     }
     result["blender_authoring"] = {
         "available": blender_available, "provider": "local", "command": "blender-edit",
@@ -143,11 +140,10 @@ def capabilities(root):
         "supports": ["mesh edits", "rig edits", "skin weights", "custom animation"],
         "preserves_source_revision": True, "preserves_animations_by_default": True,
     }
-    result["segmentation"] = {
-        "available": blender_available and local_parts["available"], "provider": "local", "backend": "geosam2",
-        "installation": local_parts, "semantic_review_required": True,
-        "requires": "prepare-segment context and named points on inspected render",
-        "tripo_option": {"available": result["providers"]["tripo"], "explicit_selection_required": True},
+    result["segmentation"] = bridge | {
+        "backends": {"named parts": "geosam2", "by shape": "cpu_shape"}, "semantic_review_required": True,
+        "requires": "nothing to split by shape; prepare-segment pictures and marked points for named parts",
+        "tripo_option": tripo_option,
     }
     result["models"] = {"directory": str(model_dir(root)), "missing": missing}
     result["assessment"] = {"available": True, "motion_available": blender_available, "command": "assess",

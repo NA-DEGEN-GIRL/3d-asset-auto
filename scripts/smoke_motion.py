@@ -1,4 +1,4 @@
-"""Real Blender retarget/clip recovery smoke with synthetic SOMA data; no inference/API."""
+"""Real Blender motion transfer/clip recovery smoke with synthetic SOMA data; no inference/API."""
 
 import json
 import math
@@ -104,6 +104,29 @@ def fixture(out, yaw):
     (out / "map.json").write_text(json.dumps(mapping), encoding="utf-8")
 
 
+def as_video_motion(out):
+    """The same motion as GEM-X would report it: a shorter person, filmed at an angle, as axis-angle arrays."""
+    import numpy as np
+
+    data = json.loads((out / "motion-data.json").read_text(encoding="utf-8"))
+    skeleton = json.loads((Path(__file__).resolve().parents[1] / "src/asset_auto/soma77.json").read_text(encoding="utf-8"))
+    names, frames, size = skeleton["joint_names"], len(data["root_positions"]), .8
+    turn = math.radians(180 + 35)
+    yaw = np.array([[math.cos(turn), 0, math.sin(turn)], [0, 1, 0], [-math.sin(turn), 0, math.cos(turn)]])
+    pose = np.zeros((1, frames, 76, 3))
+    pose[0, :, names.index("LeftArm") - 1, 0] = [.4 * math.sin(i / 59 * math.pi) for i in range(frames)]
+    roots = np.array(data["root_positions"]) * size @ yaw.T
+    np.savez(out / "motion.npz", world_transl=roots[None], world_global_orient=np.tile([0, turn, 0], (1, frames, 1)),
+             world_body_pose=pose.reshape(1, frames, 228), frames=frames, fps=30.0)
+    # Only the legs of the filmed person matter here; the fixture's legs are .9 long.
+    points = np.zeros((frames, 77, 3))
+    for side in ("Left", "Right"):
+        for part, height in (("Leg", 0), ("Shin", -.45 * size), ("Foot", -.9 * size)):
+            points[:, names.index(side + part), 1] = height
+    (out / "motion-preview.json").write_text(json.dumps({"fps": 30, "positions": points.tolist()}), encoding="utf-8")
+    (out / "motion-data.json").unlink()
+
+
 def verify(out, source, options):
     import bpy
     from mathutils import Vector
@@ -126,7 +149,7 @@ def verify(out, source, options):
         character.frame_at(start / fps)
         hips = rig.matrix_world @ rig.pose.bones[options["bone_map"]["Hips"]].head
         # Rest pelvis was at .3 + 1.3; SOMA root height must not be added twice.
-        assert abs(hips.z - 1.6) < .003, (path, hips)
+        assert abs(hips.z - 1.6 - options["ankle_correction"]) < .003, (path, hips)
         upper = rig.matrix_world @ rig.pose.bones[options["bone_map"]["LeftArm"]].head
         elbow = rig.matrix_world @ rig.pose.bones[options["bone_map"]["LeftForeArm"]].head
         assert abs(upper.z - elbow.z) < .003, "Reference A-pose was not aligned to SOMA T-pose"
@@ -141,24 +164,27 @@ def verify(out, source, options):
 def main():
     from smoke_local_motion import clip_signatures
 
-    from asset_auto import pipeline, text_motion
+    from asset_auto import motion, pipeline
     from asset_auto.settings import executable
     from asset_auto.store import read_json, write_json
 
     root = Path(__file__).resolve().parents[1]
-    sandbox = root / ".work" / ("smoke-text-motion-" + uuid.uuid4().hex[:8])
+    sandbox = root / ".work" / ("smoke-motion-" + uuid.uuid4().hex[:8])
     sandbox.mkdir()
     blender = executable(root, "blender")
     command = [blender, "--background", "--factory-startup", "--disable-autoexec", "--python-exit-code", "1",
                "--python", str(Path(__file__).resolve()), "--"]
     checks = []
-    for label, yaw, in_place in (("in-place", 0, True), ("travel-x", math.pi / 2, False)):
+    for label, yaw, in_place in (("in-place", 0, True), ("travel-x", math.pi / 2, False), ("video-travel-x", math.pi / 2, False)):
         out = sandbox / label
         out.mkdir()
         pipeline.run_logged([*command, "fixture", str(out), str(yaw)], out / "fixture.log")
-        options = {"bone_map": read_json(out / "map.json"), "forward_axis": "-y" if in_place else "+x",
+        if label.startswith("video"):
+            pipeline.run_logged([*command, "video", str(out)], out / "video.log")
+            shutil.copyfile(root / "src/asset_auto/soma77.json", out / "soma77.json")
+        options = {"start_heading_degrees": 0, "bone_map": read_json(out / "map.json"), "forward_axis": "-y" if in_place else "+x",
                    "clip_name": "synthetic_transfer", "in_place": in_place}
-        shutil.copyfile(root / "src/asset_auto/blender_kimodo_retarget.py", out / "retarget.py")
+        shutil.copyfile(root / "src/asset_auto/blender_motion_retarget.py", out / "retarget.py")
         worker = {"authoring": True, "source": str(out / "fixture.blend"), "output": str(out),
                   "script": str(out / "retarget.py"), "parameters": options, "preserve_animations": True,
                   "require_animation": True, "require_rig": True, "preview_clips": [options["clip_name"]],
@@ -169,23 +195,28 @@ def main():
         assert read_json(out / "authoring-executed.json") == checkpoint, "Resume reran the authoring script"
         shutil.copyfile(out / "fixture.glb", out / "input.glb")
         before_clips = clip_signatures(out / "input.glb")
-        merged = text_motion.merge_generated_clip(out, options["clip_name"])
+        merged = motion.merge_generated_clip(out, options["clip_name"])
         delivery = {"operation": "import", "source": str(out / "generated.glb"), "output": str(out),
                     "character": True, "require_rig": True, "require_animation": True,
                     "target_height": None, "rename_animation": False, "preserve_input_glb": True,
                     "preview_clips": [options["clip_name"]], "triangle_budget": 1000}
         pipeline.blender(root, delivery, out)
-        assert text_motion.authoring.sha256(out / "asset.glb") == merged["output_sha256"]
+        assert motion.authoring.sha256(out / "asset.glb") == merged["output_sha256"]
         assert clip_signatures(out / "asset.glb")["existing_idle"] == before_clips["existing_idle"]
+        timing = read_json(out / "retarget-map.json")
+        options["ankle_correction"] = timing["ankle_correction_m"]
         pipeline.run_logged([*command, "verify", str(out), str(out / "fixture.blend"), json.dumps(options)], out / "verify.log")
         inspection = read_json(out / "inspection.json")
         assert {clip["name"] for clip in inspection["animations"]["clips"]} == {"existing_idle", "synthetic_transfer"}
-        timing = read_json(out / "retarget-map.json")
         assert abs(timing["duration_rounding_seconds"]) <= .5 / timing["target_scene_fps"]
+        if label.startswith("video"):
+            assert .01 < timing["ankle_correction_m"] < .13, timing  # The fixture's ankles are .13 above its floor.
+            assert abs(timing["applied_turn_degrees"] + 35) < .5 and "source person" in timing["source_leg_length"], timing
         checks.append(label)
     report = {"passed": True, "sandbox": str(sandbox), "cases": checks,
               "checks": ["A-pose reference alignment with arbitrary bone rolls", "root height and uniform world scale",
-                         "in-place and rotated world-axis travel", "existing action fingerprint preserved",
+                         "in-place and rotated world-axis travel",
+                         "a shorter person filmed at an angle gives the same motion", "existing action fingerprint preserved",
                          "both clips activate in the final GLB and editable Blend", "authoring checkpoint reused",
                          "original GLB samplers remain byte-identical across different Blend/GLB frame rates",
                          "nonintegral frame-rate conversion retains both endpoint poses"],
@@ -199,6 +230,8 @@ if __name__ == "__main__":
         args = sys.argv[sys.argv.index("--") + 1:]
         if args[0] == "fixture":
             fixture(Path(args[1]), float(args[2]))
+        elif args[0] == "video":
+            as_video_motion(Path(args[1]))
         else:
             verify(Path(args[1]), Path(args[2]), json.loads(args[3]))
     else:

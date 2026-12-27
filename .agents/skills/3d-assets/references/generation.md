@@ -11,10 +11,10 @@ This is the one place that says which generator runs. Callers such as `game-vfx`
 | 2 | TRELLIS.2 | Local default. | `engine: "trellis"` (default) |
 | 2 | Pixal3D | The user names it. | `engine: "pixal3d"` |
 
-Also available: `provider: "import"` for a supplied mesh, `provider: "procedural"` only when the user asks for procedural geometry (assembled primitives), [direct modelling](direct-modelling.md) by script only when the user asks to build the model directly, and `provider: "trellis"`, the direct trellis.cpp runtime for a host that has no gateway.
+Also available: `provider: "import"` for a supplied mesh, `provider: "procedural"` only when the user asks for procedural geometry (assembled primitives), and [direct modelling](direct-modelling.md) by script only when the user asks to build the model directly. `provider: "trellis"`, which runs trellis.cpp on this machine, is kept for older revisions; use it for new work only when the user names it.
 
-- Pick the path before submitting. A failed or poor job is not a reason to move to Tripo, and a host without `comfy-bridge` does not silently use trellis.cpp: read `doctor` (`providers.local`, `providers.trellis`) and select the path the host actually has.
-- "Local" means the operator's own hardware. The gateway can be another of their machines, so the reference image is sent to it. The gateway queues its own GPUs; the local `trellis` resource policy and GPU lock apply to the direct trellis.cpp path, not to bridge jobs. Blender work stays under the local Blender policy.
+- Pick the path before submitting. A failed or poor job is not a reason to move to Tripo or trellis.cpp. If `doctor` shows `providers.local: false`, report that `comfy-bridge` or Blender is missing.
+- "Local" means the operator's own hardware. The gateway can be another of their machines, so the reference image is sent to it. The gateway queues its own GPUs, so this host's GPU policy does not apply to bridge jobs. Blender work stays under the local Blender policy.
 - With nothing else stated, submit the image and leave every option out: TRELLIS.2 runs with the bridge's own defaults. The one exception is the [texture size for faces and fine patterns](#texture-size-for-faces-and-fine-patterns). The adapter forwards an option only when the request names it; the seed is always sent (42, also the bridge's default, unless stated).
 
 ## Give it one image or named views

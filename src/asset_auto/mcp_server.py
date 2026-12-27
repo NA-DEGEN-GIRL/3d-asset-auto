@@ -19,25 +19,26 @@ def build_server(root):
         return capabilities(root)
 
     @server.tool()
-    def text_motion_plan(request: dict) -> dict:
-        """Check a mapped humanoid rig and local Kimodo readiness without running inference."""
-        from .models import KimodoMotionRequest
-        from .text_motion import plan
+    def motion_plan(request: dict) -> dict:
+        """Check a mapped humanoid rig and a motion source without running inference."""
+        from .models import MotionRequest
+        from .motion import plan
 
-        return plan(root, KimodoMotionRequest.model_validate(request))
+        return plan(root, MotionRequest.model_validate(request))
 
     @server.tool()
-    def generate_text_motion(request: dict) -> dict:
-        """Generate one local motion only when the user explicitly selects Kimodo.
+    def apply_motion(request: dict) -> dict:
+        """Put human motion from a video (GEM-X), a text prompt (Kimodo) or an earlier bridge job on an existing rig.
 
-        Uses an existing rig and preserves other clips in a new revision; not the default animation tool.
+        Runs through comfy-bridge and keeps other clips in a new revision. The result is a draft to review and change;
+        authoring the motion directly is an equal alternative.
         """
-        return jobs.submit(root, "text-motion", request)
+        return jobs.submit(root, "motion", request)
 
     @server.tool()
-    def resume_text_motion(asset_id: str, revision: str) -> dict:
-        """Resume a saved local motion revision; completed inference and authoring checkpoints are reused."""
-        return jobs.submit(root, "resume-text-motion", {"asset_id": asset_id, "revision": revision})
+    def resume_motion(asset_id: str, revision: str) -> dict:
+        """Resume a saved motion revision; the recorded bridge job and authoring checkpoints are reused."""
+        return jobs.submit(root, "resume-motion", {"asset_id": asset_id, "revision": revision})
 
     @server.tool()
     def generate_asset(spec: dict) -> dict:
@@ -100,19 +101,19 @@ def build_server(root):
 
     @server.tool()
     def process_plan(spec: dict) -> dict:
-        """Read-only rig/animate/segment plan. Defaults to local Blender; Tripo requires explicit provider selection."""
+        """Read-only rig/animate/segment plan. Local by default; Tripo requires explicit provider selection."""
         from .pipeline import postprocess_plan
 
         return postprocess_plan(root, jobs.processing_request(spec))
 
     @server.tool()
     def process_asset(request: dict) -> dict:
-        """Submit rig/animate/segment processing of an exact revision. Defaults to local processing without an API."""
+        """Submit rig/animate/segment processing of an exact revision. Rig and segment run through comfy-bridge by default."""
         return jobs.submit(root, "process", request)
 
     @server.tool()
     def prepare_local_segmentation(asset_id: str, revision: str) -> dict:
-        """Prepare local segmentation context and views for visual labeling; returns a job, not a completed asset."""
+        """Render twelve pictures for marking named parts; returns a job, not a completed asset. Not needed to split by shape."""
         return jobs.submit(root, "prepare-segment", {"asset_id": asset_id, "revision": revision})
 
     @server.tool()

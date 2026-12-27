@@ -1,8 +1,8 @@
-"""Local generation through the installed comfy-bridge CLI.
+"""Local inference through the installed comfy-bridge CLI.
 
 The CLI owns transport, queueing, workflow tuning and verified downloads. This
-adapter only chooses the task, keeps a recoverable checkpoint and hands the
-verified GLB to the existing Blender import.
+adapter only chooses the task, keeps a recoverable checkpoint and hands verified
+files to the Blender steps. Judging and changing a result stays with the agent.
 """
 
 import hashlib
@@ -46,8 +46,7 @@ def cli(root):
     if found:
         return found
     raise FileNotFoundError(
-        "comfy-bridge unavailable. Install and configure it for provider: local, "
-        "or select provider: trellis for the direct trellis.cpp runtime"
+        "comfy-bridge unavailable. Install and configure it for local generation, rigging, segmentation and motion"
     )
 
 
@@ -169,6 +168,90 @@ def _never_posted(reply, code):
     return submitted is False or (submitted is None and code == 2)
 
 
+def submit(root, checkpoint, record, arguments, *, resume_with="resume-process"):
+    """Post one task. Its ID is durable first, so a crash from here on is an unknown outcome, never a second job."""
+    client = capability(root)
+    if not client["available"]:
+        raise BridgeError(client["reason"])
+    record = {"backend": "comfy-bridge", "client": {key: client.get(key) for key in ("version", "revision")},
+              "task": arguments[0], **record, "request_id": uuid.uuid4().hex, "state": "submitting", "started_at": now()}
+    write_json(checkpoint, record)
+    reply, code = run_cli(
+        root, [*arguments, "--submit-only", "--request-id", record["request_id"],
+               "--gpu-wait", str(GPU_WAIT_SECONDS)], timeout=GPU_WAIT_SECONDS + 600)
+    if code == 0 and reply and reply.get("ok") and (reply.get("data") or {}).get("id") == record["request_id"]:
+        record.update(state="accepted", updated_at=now())
+    else:
+        record.update(state="not_submitted" if _never_posted(reply, code) else "submission_unknown",
+                      error=dict(zip(("code", "message"), _failure(reply))), updated_at=now())
+    write_json(checkpoint, record)
+    if record["state"] == "not_submitted":
+        raise BridgeError(f"comfy-bridge rejected the request before submission: {record['error']['message']}")
+    if record["state"] == "submission_unknown":
+        raise BridgeError(f"comfy-bridge submission outcome is unknown; {resume_with} queries the recorded ID "
+                          f"and never submits again ({record['error']['code']})")
+    return record
+
+
+def collect(root, out, checkpoint, record, *, resume_with="resume-process"):
+    """Wait for the recorded job and return (verified result folder, receipt). This never submits."""
+    if record.get("state") == "not_submitted":
+        raise BridgeError("This request was rejected before submission; submit a new request")
+    reply, code = run_cli(
+        root, ["fetch", record["request_id"], "--out", str(out / "bridge"),
+               "--timeout", str(FETCH_TIMEOUT_SECONDS)], timeout=FETCH_TIMEOUT_SECONDS + 900)
+    if code != 0 or not reply or not reply.get("ok"):
+        name, message = _failure(reply)
+        state = {"JOB_FAILED": "failed", "JOB_NOT_FOUND": "not_found"}.get(name, "waiting")
+        record.update(state=state, error={"code": name, "message": message}, updated_at=now())
+        write_json(checkpoint, record)
+        if state == "failed":
+            raise BridgeError(f"comfy-bridge job failed: {message}")
+        if state == "not_found":
+            raise BridgeError("The gateway has no job with the recorded ID. Check the gateway with comfy-bridge "
+                              "doctor; if absence is confirmed, submit a new request")
+        raise BridgeError(f"comfy-bridge result is not ready ({name}); continue it with {resume_with}")
+    folder = Path(reply["data"]["folder"]).resolve()
+    if (out / "bridge").resolve() not in folder.parents:
+        raise BridgeError("comfy-bridge reported a result folder outside this revision")
+    receipt = read_json(folder / "receipt.json")
+    # An adopted job is named by its ID only, so its task is learned here.
+    if (receipt.get("id") != record["request_id"] or receipt.get("status") != "completed"
+            or receipt.get("task") != (record["task"] or receipt.get("task"))):
+        raise BridgeError("comfy-bridge receipt does not match the recorded request")
+    info = receipt.get("info") or {}
+    record.update(
+        state="fetched", updated_at=now(), task=receipt["task"], result_engine=info.get("engine"),
+        result_folder=folder.relative_to(out.resolve()).as_posix(),
+        # The version identifies the worker implementation while its workflows keep changing.
+        # Worker and device details stay in the private receipt beside the result.
+        workflow_version=info.get("workflow_version"), warnings=info.get("warnings") or [],
+        seconds=round(receipt["finished"] - receipt["started"], 1)
+        if isinstance(receipt.get("finished"), (int, float)) and isinstance(receipt.get("started"), (int, float)) else None,
+    )
+    record.pop("error", None)
+    write_json(checkpoint, record)
+    return folder, receipt
+
+
+def result_file(folder, receipt, name):
+    """One file of a collected result, checked against the receipt."""
+    listed = {entry["filename"]: entry for entry in receipt.get("files", [])}
+    path = folder / name
+    if name not in listed or not path.is_file() or _sha256(path) != listed[name]["sha256"]:
+        raise BridgeError(f"comfy-bridge result has no verified {name}")
+    return path
+
+
+def run_task(root, out, arguments, *, record=None, resume_with="resume-process"):
+    """Submit once, or continue the job this folder already recorded. Returns (record, folder, receipt)."""
+    checkpoint = out / CHECKPOINT
+    record = read_json(checkpoint) if checkpoint.is_file() else submit(
+        root, checkpoint, record or {}, arguments, resume_with=resume_with)
+    folder, receipt = collect(root, out, checkpoint, record, resume_with=resume_with)
+    return record, folder, receipt
+
+
 def generate(root, spec, out, *, resume=False):
     from .pipeline import validate_glb
 
@@ -186,92 +269,34 @@ def generate(root, spec, out, *, resume=False):
             references[view] = out / ((f"reference-{view}" if spec.views else "reference") + source.suffix.lower())
             shutil.copy2(source, references[view])
         arguments, chosen = task_arguments(spec, references)
-        client = capability(root)
-        if not client["available"]:
-            raise BridgeError(client["reason"])
-        record = {
-            "backend": "comfy-bridge", "client": {key: client.get(key) for key in ("version", "revision")},
-            "engine": spec.engine, "task": arguments[0], "detail": spec.detail, "requested_options": chosen,
-            "request_id": uuid.uuid4().hex, "views": list(references),
+        record = submit(root, checkpoint, {
+            "engine": spec.engine, "detail": spec.detail, "requested_options": chosen, "views": list(references),
             "references": [{"view": view, "file": path.name, "sha256": _sha256(path)} for view, path in references.items()],
-            "state": "submitting", "started_at": now(),
-        }
-        # The ID is durable before the gateway can accept it; a crash from here on is an unknown outcome.
-        write_json(checkpoint, record)
-        reply, code = run_cli(
-            root, [*arguments, "--submit-only", "--request-id", record["request_id"],
-                   "--gpu-wait", str(GPU_WAIT_SECONDS)], timeout=GPU_WAIT_SECONDS + 600)
-        if code == 0 and reply and reply.get("ok") and (reply.get("data") or {}).get("id") == record["request_id"]:
-            record.update(state="accepted", updated_at=now())
-        elif _never_posted(reply, code):
-            record.update(state="not_submitted", error=dict(zip(("code", "message"), _failure(reply))), updated_at=now())
-        else:
-            record.update(state="submission_unknown", error=dict(zip(("code", "message"), _failure(reply))),
-                          updated_at=now())
-        write_json(checkpoint, record)
-        if record["state"] == "not_submitted":
-            raise BridgeError(f"comfy-bridge rejected the request before submission: {record['error']['message']}")
-        if record["state"] == "submission_unknown":
-            raise BridgeError(
-                "comfy-bridge submission outcome is unknown; resume-generate queries the recorded ID "
-                f"and never submits again ({record['error']['code']})")
-    if record.get("state") == "not_submitted":
-        raise BridgeError("This request was rejected before submission; submit a new generate request")
+        }, arguments, resume_with="resume-generate")
     if record.get("generated_sha256") and raw.is_file() and _sha256(raw) == record["generated_sha256"]:
         return record
-    reply, code = run_cli(
-        root, ["fetch", record["request_id"], "--out", str(out / "bridge"),
-               "--timeout", str(FETCH_TIMEOUT_SECONDS)], timeout=FETCH_TIMEOUT_SECONDS + 900)
-    if code != 0 or not reply or not reply.get("ok"):
-        name, message = _failure(reply)
-        state = {"JOB_FAILED": "failed", "JOB_NOT_FOUND": "not_found"}.get(name, "waiting")
-        record.update(state=state, error={"code": name, "message": message}, updated_at=now())
-        write_json(checkpoint, record)
-        if state == "failed":
-            raise BridgeError(f"comfy-bridge job failed: {message}")
-        if state == "not_found":
-            raise BridgeError("The gateway has no job with the recorded ID. Check the gateway with comfy-bridge "
-                              "doctor; if absence is confirmed, submit a new generate request")
-        raise BridgeError(f"comfy-bridge result is not ready ({name}); use resume-generate with the same revision")
-    data = reply["data"]
-    folder = Path(data["folder"]).resolve()
-    if (out / "bridge").resolve() not in folder.parents:
-        raise BridgeError("comfy-bridge reported a result folder outside this revision")
-    receipt = read_json(folder / "receipt.json")
-    if receipt.get("id") != record["request_id"] or receipt.get("task") != record["task"] \
-            or receipt.get("status") != "completed":
-        raise BridgeError("comfy-bridge receipt does not match the recorded request")
-    listed = {entry["filename"]: entry for entry in receipt.get("files", [])}
-    model = folder / "model.glb"
-    if "model.glb" not in listed or not model.is_file() or _sha256(model) != listed["model.glb"]["sha256"]:
-        raise BridgeError("comfy-bridge result has no verified model.glb")
+    folder, receipt = collect(root, out, checkpoint, record, resume_with="resume-generate")
+    model = result_file(folder, receipt, "model.glb")
     validate_glb(model)
     shutil.copy2(model, raw)
     info = receipt.get("info") or {}
     mesh, texture = info.get("mesh") or {}, info.get("texture") or {}
     record.update(
-        state="fetched", updated_at=now(), generated_sha256=_sha256(raw),
-        result_folder=str(folder.relative_to(out.resolve())).replace("\\", "/"),
-        # Worker and device details stay in the private receipt beside the result.
-        applied={"engine": info.get("engine"), "options": info.get("options") or data.get("options"),
+        generated_sha256=_sha256(raw),
+        applied={"engine": info.get("engine"), "options": info.get("options"),
                  "surface_processing": info.get("surface_processing"), "cleanup": (mesh.get("cleanup") or {}).get("policy")},
         face_budget=info.get("face_budget"),
         # An automatic texture pass can fall back to the engine's own material.
         texture={key: texture.get(key) for key in ("applied", "fallback_reason") if texture.get(key)} or None,
-        # Identifies the worker implementation while its workflows keep changing.
-        workflow_version=info.get("workflow_version"), warnings=info.get("warnings") or [],
-        seconds=round(receipt["finished"] - receipt["started"], 1)
-        if isinstance(receipt.get("finished"), (int, float)) and isinstance(receipt.get("started"), (int, float)) else None,
         source_mesh={key: mesh.get(key) for key in ("triangles", "vertices", "texture_sizes") if key in mesh}
         | {"flagged_edges": (mesh.get("surface_review") or {}).get("flagged_edges")},
     )
-    record.pop("error", None)
     write_json(checkpoint, record)
     return record
 
 
 def provenance(record):
     return {key: record[key] for key in (
-        "backend", "client", "engine", "task", "views", "detail", "requested_options", "request_id", "applied",
+        "backend", "client", "engine", "result_engine", "task", "views", "detail", "requested_options", "request_id", "applied",
         "face_budget", "texture", "workflow_version", "warnings", "seconds", "source_mesh",
     ) if key in record}

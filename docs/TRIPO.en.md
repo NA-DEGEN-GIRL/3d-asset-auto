@@ -2,7 +2,7 @@
 
 [한국어](TRIPO.md) | **English**
 
-The default generator is local TRELLIS.2. Select `provider: "tripo"` **only when the user explicitly requests Tripo/Tripo3D**. A key, unavailable GPU or multiview references do not automatically select it. Tripo uploads input images to an external service and consumes paid credits.
+The default generator is TRELLIS.2 through comfy-bridge. Select `provider: "tripo"` **only when the user explicitly requests Tripo/Tripo3D**. A key, unavailable GPU or multiview references do not automatically select it. Tripo uploads input images to an external service and consumes paid credits.
 
 The generation adapter accepts a single image or 2–4 views including front, then runs Blender processing, five-view renders and GLB export. Selecting Tripo generation does not select paid editing. Subsequent work can use [local Blender authoring/merging](BLENDER.en.md) or [local rigging/segmentation](CHARACTERS.en.md). Paid processing below requires its own explicit selection. No automatic engine/viewer startup is included. Direct text-to-model and advanced generation-quality options are not implemented.
 
@@ -10,7 +10,7 @@ An explicit standard-generation request covers **one generation per requested as
 
 ## Setup and credentials
 
-Reuse an existing installation. For a Tripo-only setup, follow [INSTALL](../INSTALL.md#optional-tripo-cloud-provider): Python and Blender are needed, without local CUDA/TRELLIS weights.
+Reuse an existing installation. For a Tripo-only setup, follow [INSTALL](../INSTALL.md#optional-tripo-cloud-provider): Python and Blender are needed, without comfy-bridge.
 
 Configure one of:
 

@@ -1,4 +1,9 @@
-"""Learned text motion on an existing rig, with resumable immutable revisions."""
+"""Put human motion from comfy-bridge on an existing rig, as a new resumable revision.
+
+The bridge extracts motion from a video (GEM-X), writes it from text (Kimodo) or
+returns an earlier motion job. This module only transfers it. The result is a
+draft: judging and changing it stays with the agent.
+"""
 
 import shutil
 from itertools import pairwise
@@ -6,28 +11,47 @@ from pathlib import Path
 
 from filelock import FileLock
 
-from . import authoring, kimodo_runtime, pipeline
-from .models import AssetSpec, KimodoMotionRequest
+from . import authoring, comfy_bridge, pipeline
+from .models import AssetSpec, MotionRequest
 from .settings import executable
 from .store import Store, child, read_json, write_json
 
+SKELETON = Path(__file__).with_name("soma77.json")
+SOMA_JOINTS = frozenset(read_json(SKELETON)["joint_names"])
 REQUIRED_JOINTS = {"Hips", "Chest", "Head", "LeftArm", "LeftForeArm", "LeftHand", "RightArm",
                    "RightForeArm", "RightHand", "LeftLeg", "LeftShin", "LeftFoot", "RightLeg",
                    "RightShin", "RightFoot"}
+VIDEO_SUFFIXES = {".mp4", ".mov", ".mkv", ".webm"}
+MOTION_TASKS = ("gemx", "kimodo", "transition")
+# GEM-X has no motion-data.json; its joint positions carry the body size of the filmed person.
+MOTION_FILES = ("motion.npz", "motion-data.json", "motion-preview.json", "motion.bvh")
 
 
-def plan(root, request: KimodoMotionRequest):
+def task(request, video=None):
+    """The bridge call for this request; unset options keep the bridge's own defaults."""
+    if request.job_id:
+        return None
+    if request.video:
+        return ["gemx", str(video), "--camera", request.camera]
+    arguments = ["kimodo", request.prompt]
+    for name, value in (("seconds", request.duration_seconds), ("steps", request.diffusion_steps), ("seed", request.seed)):
+        if value is not None:
+            arguments += [f"--{name}", str(value)]
+    return arguments
+
+
+def plan(root, request: MotionRequest):
     _source, manifest, digest = pipeline.completed_source(root, request.asset_id, request.revision)
     rigging = manifest["inspection"].get("rigging", {})
     rigs = rigging.get("armatures", [])
     if len(rigs) != 1 or not rigging.get("weighted_vertices"):
-        raise ValueError("Text motion requires one existing humanoid armature with weighted mesh vertices")
+        raise ValueError("Motion transfer requires one existing humanoid armature with weighted mesh vertices")
     if rigging.get("unweighted_vertices"):
-        raise ValueError("Repair unweighted mesh vertices before generating text motion")
+        raise ValueError("Repair unweighted mesh vertices before transferring motion")
     names = {bone["name"] for bone in rigs[0]["bones"]}
     if missing := REQUIRED_JOINTS - set(request.bone_map):
         raise ValueError(f"Supply observed SOMA-to-target mapping for {sorted(missing)}")
-    if unknown := set(request.bone_map) - kimodo_runtime.SOMA_JOINTS:
+    if unknown := set(request.bone_map) - SOMA_JOINTS:
         raise ValueError(f"Unknown SOMA joints in mapping: {sorted(unknown)}")
     if missing := set(request.bone_map.values()) - names:
         raise ValueError(f"Mapped target bones do not exist: {sorted(missing)}")
@@ -48,10 +72,12 @@ def plan(root, request: KimodoMotionRequest):
     clips = {clip["name"] for clip in manifest["inspection"].get("animations", {}).get("clips", [])}
     if request.clip_name in clips:
         raise ValueError("Clip name already exists; choose a new name or explicitly edit the existing clip")
-    backend = kimodo_runtime.capability(root)
+    video = pipeline.input_path(root, request.video, VIDEO_SUFFIXES) if request.video else None
+    client = comfy_bridge.capability(root)
     executable(root, "blender")
     return {"asset_id": request.asset_id, "revision": request.revision, "source_sha256": digest,
-            "backend": backend, "ready": backend["available"], "model": kimodo_runtime.MODEL_NAME,
+            "client": client, "ready": client["available"], "task": (task(request, video) or ["recorded job"])[0],
+            "sends_input_to": "the operator's own Comfy3D gateway", "paid": False,
             "target_rig": rigs[0]["name"], "bone_map": request.bone_map,
             "unmapped_target_bones": sorted(names - set(request.bone_map.values())),
             "preserved_clips": sorted(clips), "new_clip": request.clip_name,
@@ -62,48 +88,73 @@ def plan(root, request: KimodoMotionRequest):
 def validate_resume(root, asset_id, revision):
     out = child(root / ".assets", asset_id, revision)
     record = read_json(out / "motion-request.json")
-    request = KimodoMotionRequest.model_validate(record["request"])
-    if request.asset_id != asset_id or record.get("revision") != revision or record.get("operation") != "text-motion":
-        raise ValueError("Saved text motion does not match this asset/revision")
+    if record.get("operation") != "motion":
+        raise ValueError("This revision was not started by motion")
+    request = MotionRequest.model_validate(record["request"])
+    if request.asset_id != asset_id or record.get("revision") != revision:
+        raise ValueError("Saved motion does not match this asset/revision")
     if record.get("binding_sha256") != authoring.binding(record):
-        raise ValueError("Saved text motion request binding changed")
+        raise ValueError("Saved motion request binding changed")
     authoring.verify_inputs(root, out, record)
     return record
 
 
-def generate(root, request: KimodoMotionRequest, *, on_revision=None):
+def generate(root, request: MotionRequest, *, on_revision=None):
     checked = plan(root, request)
-    installed = kimodo_runtime.installation(root)
     source, parent, digest = pipeline.completed_source(root, request.asset_id, request.revision)
     revision, out = Store(root).new_revision(request.asset_id)
     origin = {"asset_id": request.asset_id, "revision": request.revision, "file": "asset.glb"}
     inputs = [authoring.snapshot(source, out, "input.glb", origin=origin, expected=digest),
               authoring.snapshot(source.parent / "source.blend", out, "input.blend",
                                  origin=origin | {"file": "source.blend"}, expected=parent["files"]["source.blend"]["sha256"]),
-              authoring.snapshot(Path(__file__).with_name("blender_kimodo_retarget.py"), out, "retarget.py"),
-              authoring.snapshot(root / "scripts/kimodo/infer.py", out, "infer.py")]
-    record = {"operation": "text-motion", "asset_id": request.asset_id, "revision": revision,
-              "request": request.model_dump(), "inputs": inputs, "plan": checked,
-              "installation": {key: installed[key] for key in ("source_revision", "models", "dependency_freeze_sha256")}}
+              authoring.snapshot(Path(__file__).with_name("blender_motion_retarget.py"), out, "retarget.py"),
+              authoring.snapshot(SKELETON, out, "soma77.json")]
+    if request.video:
+        video = pipeline.input_path(root, request.video, VIDEO_SUFFIXES)
+        inputs.append(authoring.snapshot(video, out, "motion-video" + video.suffix.lower()))
+    record = {"operation": "motion", "asset_id": request.asset_id, "revision": revision,
+              "request": request.model_dump(), "inputs": inputs, "plan": checked}
     record["binding_sha256"] = authoring.binding(record)
     write_json(out / "motion-request.json", record)
     if on_revision:
-        on_revision({"asset_id": request.asset_id, "revision": revision, "operation": "resume-text-motion"})
+        on_revision({"asset_id": request.asset_id, "revision": revision, "operation": "resume-motion"})
     try:
         return resume(root, request.asset_id, revision)
     except Exception as error:
-        raise RuntimeError(f"{error} (asset_id={request.asset_id}, revision={revision}; resume-text-motion)") from error
+        raise RuntimeError(f"{error} (asset_id={request.asset_id}, revision={revision}; resume-motion)") from error
+
+
+def fetch_motion(root, request, out, binding):
+    """Bring the motion files of one bridge job beside the request, bound to it."""
+    checkpoint = out / comfy_bridge.CHECKPOINT
+    if request.job_id and not checkpoint.is_file():
+        write_json(checkpoint, {"backend": "comfy-bridge", "task": None, "request_id": request.job_id,
+                                "state": "accepted", "adopted": True})
+    video = next(out.glob("motion-video.*"), None)
+    bridge, folder, receipt = comfy_bridge.run_task(root, out, task(request, video), resume_with="resume-motion")
+    if bridge["task"] not in MOTION_TASKS:
+        raise ValueError(f"Bridge job {bridge['request_id']} is a {bridge['task']} job, not a motion")
+    listed = {entry["filename"] for entry in receipt["files"]}
+    files = []
+    for name in MOTION_FILES:
+        if name in listed:
+            shutil.copy2(comfy_bridge.result_file(folder, receipt, name), out / name)
+            files.append({"file": name, "sha256": authoring.sha256(out / name)})
+    info = receipt.get("info") or {}
+    write_json(out / "motion-inference.json", {
+        "binding_sha256": binding, "learned_inference": True, "files": files,
+        "frames": info.get("frames"), "fps": info.get("fps"), **comfy_bridge.provenance(bridge)})
 
 
 def inference_record(out, binding):
-    record = read_json(out / "kimodo-inference.json")
-    if record.get("binding_sha256") != binding or record.get("backend") != "kimodo" or not record.get("learned_inference"):
-        raise ValueError("Saved Kimodo inference is not bound to this request")
-    if {item["file"] for item in record["files"]} != {"motion-data.json", "motion.npz", "motion.bvh"}:
-        raise ValueError("Kimodo output inventory is incomplete")
+    record = read_json(out / "motion-inference.json")
+    if record.get("binding_sha256") != binding:
+        raise ValueError("Saved motion is not bound to this request")
+    if "motion.npz" not in {item["file"] for item in record["files"]}:
+        raise ValueError("Motion output inventory is incomplete")
     for item in record["files"]:
-        if kimodo_runtime.sha256(child(out, item["file"])) != item["sha256"]:
-            raise ValueError("Saved Kimodo output changed; start a new revision for changes")
+        if authoring.sha256(child(out, item["file"])) != item["sha256"]:
+            raise ValueError("Saved motion output changed; start a new revision for changes")
     return record
 
 
@@ -124,18 +175,9 @@ def resume(root, asset_id, revision):
         record = validate_resume(root, asset_id, revision)
         if (out / "manifest.json").exists():
             return read_json(out / "manifest.json")
-        request = KimodoMotionRequest.model_validate(record["request"])
-        if not (out / "kimodo-inference.json").exists():
-            installed = kimodo_runtime.installation(root)
-            if record["installation"] != {key: installed[key] for key in record["installation"]}:
-                raise ValueError("Kimodo installation changed since submission; reconcile before resuming")
-            lock = root / ".assets/.locks/trellis.lock"
-            lock.parent.mkdir(parents=True, exist_ok=True)
-            command = kimodo_runtime.worker_command(root, out / "infer.py", out / "motion-request.json", installed)
-            from .runtime_execution import legacy_gpu_lock
-
-            with legacy_gpu_lock(root, "kimodo", lock):
-                pipeline.run_logged(command, out / "kimodo.log", timeout=3600, cwd=root, runtime="kimodo")
+        request = MotionRequest.model_validate(record["request"])
+        if not (out / "motion-inference.json").exists():
+            fetch_motion(root, request, out, record["binding_sha256"])
         inference = inference_record(out, record["binding_sha256"])
         _, parent, _ = pipeline.completed_source(root, asset_id, request.revision)
         spec = AssetSpec.model_validate(parent["spec"])
@@ -157,11 +199,11 @@ def resume(root, asset_id, revision):
                     "preview_clips": [request.clip_name], "triangle_budget": parent["inspection"]["triangle_budget"]}
         pipeline.blender(root, delivery, out)
         if authoring.sha256(out / "asset.glb") != merged["output_sha256"]:
-            raise ValueError("Final Kimodo GLB differs from the validated clip merge")
+            raise ValueError("Final motion GLB differs from the validated clip merge")
         authoring.verify_inputs(root, out, record)
         inference_record(out, record["binding_sha256"])
         processing = read_json(out / "authoring.json")
-        processing.update(provider="local", backend="kimodo", operation="text-motion",
+        processing.update(provider="local", backend=inference.get("result_engine") or inference["task"], operation="motion",
                           description=request.description, motion_request=request.model_dump(),
                           learned_inference=inference, retarget=read_json(out / "retarget-map.json"),
                           animation_merge=merged,

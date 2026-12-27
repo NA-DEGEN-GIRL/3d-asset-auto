@@ -430,7 +430,7 @@ def test_static_processing_rejects_animated_unrigged_source_before_tools_or_revi
 
 
 def test_prepare_segmentation_rejects_animated_unrigged_source_before_context_render(tmp_path, source_asset, monkeypatch):
-    from asset_auto import local_parts
+    from asset_auto import local_process
 
     source, manifest = source_asset
     manifest["inspection"].update(animations={"count": 2}, rigging={"armatures": []})
@@ -440,7 +440,7 @@ def test_prepare_segmentation_rejects_animated_unrigged_source_before_context_re
         raise AssertionError("Segmentation preparation must not render or load tools for animated input")
 
     monkeypatch.setattr(pipeline, "executable", denied)
-    monkeypatch.setattr(local_parts, "prepare", denied)
+    monkeypatch.setattr(local_process, "prepare_views", denied)
     with pytest.raises(ValueError, match="preserved static revision"):
         pipeline.prepare_segmentation(tmp_path, "test-character", "r-original")
     assert not (tmp_path / ".work").exists()

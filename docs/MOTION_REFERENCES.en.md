@@ -4,7 +4,7 @@
 
 For complex or creative animation, choose image and temporal references during initial design. Image tools such as ImageGen clarify key poses and appearance; existing motion, recorded footage or generated video can clarify transitions, rhythm and contact events. Do not reserve video for repeated failures. Reuse sufficient inspected material; new images and videos are not mandatory for every motion.
 
-This guide connects reference work to LLM-directed Blender authoring. The runtime does not extract skeletons automatically from video or accept video as Kimodo input. Default TRELLIS.2 mesh generation and explicit Kimodo/Tripo selection remain unchanged.
+This guide covers collecting references and comparing them with the final motion. Extracting a 3D motion draft from a video (GEM-X) and the command that puts it on a rig are in [making human motion](MOTION.en.md). Building the motion yourself after watching the video, or starting from a draft, is a free choice.
 
 ## Turn references into actual edits
 
@@ -12,7 +12,7 @@ This guide connects reference work to LLM-directed Blender authoring. The runtim
 2. **Prepare a consistent source image.** Reuse supplied material, inspected pose images or a render of the actual target model. When new poses lack sufficient references, create per-clip material with ImageGen or another available image tool during initial design. Show necessary limbs/equipment and room for movement; inspect source defects first.
 3. **Use video for relevant temporal questions.** Generate one clip or connected interval with a fixed camera, readable background and continuous action at the intended speed. If dividing a clip into intervals, identify shared events and inspect boundaries. Do not blindly apply a video skill's cinematic camera/cut defaults to motion studies.
 4. **Separate accepted and rejected observations.** Inspect progression and neighboring event frames with timestamps. Look for side swaps, disappearance/duplication, shape drift, occluded contacts, cropped equipment and excessive holds. Distinguish intended exaggeration from shape errors, impossible poses and unknown depth; record exclusions and reasons. Check actual periods and multiple-cycle boundaries for loops. Smooth video alone cannot approve physics, grips or looping.
-5. **Implement the adopted expression in Blender.** Interpret it for target proportions, equipment and gameplay purpose, but test target poses and paths on the actual rig and use [staged diagnosis](QUALITY.en.md#staged-rig-and-motion-diagnosis) to locate differences. Choose timing-only edits when the request is limited to timing or the adopted poses/trajectories are already satisfied; do not relabel missing required expression as a completed timing study. Record the actual edit scope and keep skeleton, equipment, contact constraints, corrective morphs and usage-event times coordinated.
+5. **Implement the adopted expression on the actual rig.** Interpret it for target proportions, equipment and gameplay purpose, but test target poses and paths on the actual rig and use [staged diagnosis](QUALITY.en.md#staged-rig-and-motion-diagnosis) to locate differences. Choose timing-only edits when the request is limited to timing or the adopted poses/trajectories are already satisfied; do not relabel missing required expression as a completed timing study. Record the actual edit scope and keep skeleton, equipment, contact constraints, corrective morphs and usage-event times coordinated.
 
 Depth and opposite sides unseen in a video remain unverified. Separately generated front/side videos are not necessarily the same 3D action. Review the final model's [matching critical states from multiple directions](QUALITY.en.md#staged-rig-and-motion-diagnosis), transitions and playback. Generated reference appearance is not delivery evidence.
 
@@ -28,7 +28,8 @@ Make video for motion references in `3d-assets` and effect references in `game-v
 
 Add the following to the request.
 
-- **Shots for motion studies:** ask in the prompt for a fixed camera, a readable background and one continuous shot. Set the duration and aspect ratio to suit the motion and source image instead of relying on defaults. For motion shorter than the automatic route's minimum, request that minimum and state when the action starts and ends.
+- **The target character:** give a render or the concept art of the character that will perform the motion as the first image, and say that this character performs it. The movement then fits its body and clothes, so less changes in the transfer. A video of a person works too.
+- **Shots for motion studies:** ask in the prompt for a fixed camera, one subject in the picture, the whole body in frame from head to feet, a readable background and one continuous shot. Set the duration and aspect ratio to suit the motion and source image instead of relying on defaults. For motion shorter than the automatic route's minimum, request that minimum and state when the action starts and ends.
 - **Frame images:** when using several, keep their aspect ratio, camera and background consistent. Requested states and times are not exact locks, so check the frames at those moments and look for an unwanted cut into the ending.
 - **Cost and uploads:** requests use subscription allowance or paid billing and send the input images to the provider. Honor no-upload and cost limits, and do not reconfirm the same authorized scope. A new take because the clip is unsatisfying also stays within the authorized count.
 

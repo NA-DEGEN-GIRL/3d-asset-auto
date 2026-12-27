@@ -356,15 +356,14 @@ def postprocess_plan(root, request):
 
 
 def prepare_segmentation(root, asset_id, revision):
-    from .local_parts import prepare
+    from .local_process import prepare_views
 
     source, parent, digest = completed_source(root, asset_id, revision)
     if parent.get("inspection", {}).get("rigging", {}).get("armatures") or parent.get("inspection", {}).get("animations", {}).get("count"):
         raise ValueError("Prepare segmentation from the preserved static revision, before rigging or animation")
-    executable(root, "blender")
     out = root / ".work" / "segment-contexts" / uuid.uuid4().hex
     out.mkdir(parents=True)
-    result = prepare(root, source, out)
+    result = prepare_views(root, source, out)
     return result | {"source_asset_id": asset_id, "source_revision": revision, "source_sha256": digest}
 
 

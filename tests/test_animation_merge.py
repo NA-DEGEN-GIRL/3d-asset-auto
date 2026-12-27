@@ -116,8 +116,8 @@ def write_glb(path, document, binary):
     return path
 
 
-def test_text_motion_keeps_original_samplers_instead_of_rebaked_parent_clips(tmp_path):
-    from asset_auto.text_motion import merge_generated_clip
+def test_motion_keeps_original_samplers_instead_of_rebaked_parent_clips(tmp_path):
+    from asset_auto.motion import merge_generated_clip
 
     base_doc, base_binary = fixture(clip="idle")
     base_path = write_glb(tmp_path / "input.glb", base_doc, base_binary)

@@ -4,7 +4,9 @@
 
 GPU 선택과 CPU 예산은 장비 운영자가 관리합니다. 공통 정책은 저장소 밖에 두어 `3d-assets`, `game-vfx`와 런타임 worker가 같은 제한을 사용하게 하고, 장비 식별자를 공개하거나 에셋 요청마다 장비 설정을 복사하지 않습니다. 사용자·운영자가 변경을 승인할 수 있지만, 에이전트가 막힌 작업을 실행하려고 보호 장치를 해제하거나 CPU 범위를 넓히거나 보호 GPU 사용을 허용해서는 안 됩니다.
 
-리소스 정책이 없으면 기존 실행 인수·환경·프로세스 affinity를 유지합니다. 정책은 backend 설치, Kimodo·Tripo 선택, GPU 메모리 예약이나 VRAM 적합성을 보장하지 않습니다.
+리소스 정책이 없으면 기존 실행 인수·환경·프로세스 affinity를 유지합니다. 정책은 Tripo 선택, GPU 메모리 예약이나 VRAM 적합성을 보장하지 않습니다.
+
+이 정책은 **이 호스트에서 실행되는 작업**에 적용됩니다. 주로 Blender입니다. comfy-bridge로 보내는 생성·리깅·분리·동작 추론은 게이트웨이의 자체 정책을 따르므로 여기 설정한 GPU 제한이 적용되지 않습니다.
 
 ## 설정과 우선순위
 
@@ -32,8 +34,7 @@ GPU 선택과 CPU 예산은 장비 운영자가 관리합니다. 공통 정책�
 | `max_parallel_blender` | 같은 사용자의 세션·checkout 전체에서 정책을 통해 실행하는 Blender의 최대 동시 프로세스 수. |
 | `wait_timeout_seconds` | 양수인 리소스 최대 대기 시간 또는 선택한 리소스를 계속 기다리는 `null`(기본값). |
 | `poll_interval_seconds` | 양수인 리소스 대기 조회 간격. 기본값은 2초입니다. |
-| `runtimes` | `trellis`, `kimodo`, `local_rig`, `local_parts`, `blender`별 `gpu`, `threads`, `allow_protected` 재정의. |
-| `runtimes.kimodo.text_encoder_device` | `"cuda"`(기본값) 또는 `"cpu"`. 모션 네트워크에는 여전히 CUDA가 필요합니다. |
+| `runtimes` | `blender`와 `trellis`(예전 직접 실행 경로)별 `gpu`, `threads`, `allow_protected` 재정의. 예전 파일에 있는 `kimodo`, `local_rig`, `local_parts` 항목은 읽기만 하고 쓰지 않습니다. |
 
 다음은 실제 장비 설정이 아닌 형식 예제입니다. 두 UUID를 운영자가 선택한 전체 UUID로 바꾸고 실제 worker에 허용된 CPU·예산을 선택합니다. 비공개 파일에는 객체를 그대로 넣으며, `asset-system.local.json`에서는 `resources` 아래에 넣습니다.
 
@@ -48,8 +49,7 @@ GPU 선택과 CPU 예산은 장비 운영자가 관리합니다. 공통 정책�
   "oom_score_adj": 500,
   "max_parallel_blender": 1,
   "runtimes": {
-    "blender": {"gpu": "cpu"},
-    "kimodo": {"text_encoder_device": "cpu"}
+    "blender": {"gpu": "cpu"}
   }
 }
 ```
@@ -70,7 +70,6 @@ GPU UUID 점유 기록과 Blender 자리는 `$XDG_CACHE_HOME/codex-skill-runtime
 
 ```sh
 uv run --no-sync python -m asset_auto.cli resources --runtime blender
-uv run --no-sync python -m asset_auto.cli resources --runtime kimodo
 uv run --no-sync python -m asset_auto.cli doctor
 ```
 
@@ -80,9 +79,9 @@ uv run --no-sync python -m asset_auto.cli doctor
 
 네이티브 Linux worker는 affinity·niceness·OOM 조정을 적용할 수 있습니다. Windows에서는 CUDA·스레드 환경 설정을 적용할 수 있지만 Linux OS 제어는 지원하지 않으며 그 상태를 보고해야 합니다. Windows·WSL·SSH 브리지는 장치 제한이 자동 적용된다고 주장하면 안 됩니다. worker가 실행되는 곳에 정책을 설정하거나, 활성 정책을 경계 너머로 적용할 수 없으면 실패해야 합니다.
 
-CPU 구현이 없는 CUDA 전용 backend는 `gpu: "cpu"`를 명시적으로 거절합니다. TRELLIS·학습된 로컬 리깅/분리·Kimodo 모션 네트워크에 해당하며, GPU를 숨긴다고 CPU 추론이 되는 것은 아닙니다.
+CPU 구현이 없는 CUDA 전용 backend는 `gpu: "cpu"`를 명시적으로 거절합니다. 직접 실행하는 TRELLIS에 해당하며, GPU를 숨긴다고 CPU 추론이 되는 것은 아닙니다.
 
-일반 TRELLIS 생성 명령은 자체 `--threads` 예산도 설정하며, UUID 필터 뒤의 논리 장치 `--gpu 0`을 선택합니다. `resources --exec`로 직접 작성한 TRELLIS 명령에는 정책 환경과 Linux 프로세스 제한이 적용되므로, 대응하는 자체 `--threads`/`--gpu` 인수도 작성해야 합니다. 라이브러리 스레드 환경 변수만으로 모든 프로그램의 내부 스레드 풀을 제어할 수는 없습니다.
+직접 실행하는 `provider: "trellis"` 생성은 자체 `--threads` 예산도 설정하며, UUID 필터 뒤의 논리 장치 `--gpu 0`을 선택합니다. `resources --exec`로 직접 작성한 TRELLIS 명령에는 정책 환경과 Linux 프로세스 제한이 적용되므로, 대응하는 자체 `--threads`/`--gpu` 인수도 작성해야 합니다. 라이브러리 스레드 환경 변수만으로 모든 프로그램의 내부 스레드 풀을 제어할 수는 없습니다.
 
 ## Blender와 VFX
 
@@ -94,14 +93,10 @@ uv run --no-sync python -m asset_auto.cli resources --runtime blender --exec -- 
 
 `resources --runtime blender --shell-prefix`는 해석된 루트와 `--exec --`를 포함한 CLI 실행 접두사를 출력합니다. Windows에서는 PowerShell의 `&`와 작은따옴표 인수를, POSIX에서는 셸 인용을 사용합니다. 해당 셸의 인용 규칙에 맞춰 전체 실행 파일과 인수를 뒤에 붙입니다. 단순 환경 변수 대입문이 아니며 제한 실행기를 우회하는 용도가 아닙니다.
 
-Mantaflow 시뮬레이션은 CPU 작업 경로이므로 bake에 CPU affinity·스레드 예산을 적용합니다. 렌더는 별도 단계입니다. EEVEE·OpenGL은 CUDA와 별도로 장치를 선택할 수 있어 `CUDA_VISIBLE_DEVICES`만으로 보호 GPU를 제외할 수 없습니다. GPU 제외가 필요하면 실제로 제한된 CPU·소프트웨어 렌더 경로를 사용하고, 환경 변수만 보고 GPU 격리를 승인하지 않습니다. 보호를 적용한 분리 준비 경로는 GPU 제한이 활성화되면 Cycles CPU를 선택하고 소프트웨어 OpenGL을 요청합니다. 실제 실행 플랫폼이 그 설정을 적용하는지 확인해야 합니다.
+Mantaflow 시뮬레이션은 CPU 작업 경로이므로 bake에 CPU affinity·스레드 예산을 적용합니다. 렌더는 별도 단계입니다. EEVEE·OpenGL은 CUDA와 별도로 장치를 선택할 수 있어 `CUDA_VISIBLE_DEVICES`만으로 보호 GPU를 제외할 수 없습니다. GPU 제외가 필요하면 실제로 제한된 CPU·소프트웨어 렌더 경로를 사용하고, 환경 변수만 보고 GPU 격리를 승인하지 않습니다. GPU 제한이 활성화되면 Blender 작업은 `ASSET_AUTO_BLENDER_CPU=1`과 소프트웨어 OpenGL 요청을 받습니다. 직접 작성한 스크립트는 이 값을 보고 Cycles CPU를 골라야 합니다.
 
 리소스 제어는 신뢰한 Blender Python을 가두는 샌드박스가 아니라 실행기와 스크립트가 지켜야 하는 계약입니다. 스크립트도 선택된 renderer·장치 정책을 유지해야 합니다. 출력·시뮬레이션 성공과 실제 renderer·장치 증거는 구분해 검토합니다.
 
-## Kimodo 인코더 배치
-
-명시적인 정책 선택으로 Kimodo 모션 네트워크는 선택한 CUDA GPU에 두고 텍스트 인코더만 CPU에서 실행할 수 있습니다. 기본 인코더는 CUDA이며, GPU 오류가 나도 CPU·원격 인코더로 자동 전환하지 않습니다. 혼합 배치는 Kimodo 전체 CPU 실행 지원이 아닙니다.
-
-전체 GPU 경로는 약 17 GiB VRAM, CPU 인코더와 함께 쓰는 모션 네트워크는 대략 2 GiB를 계획용 추정치로 참고합니다. 명시적 GPU 선택은 첫 번째 visible 장치의 전체 용량을 인코더 모드별 기준과 비교하며, 여러 GPU를 합산하거나 충분한 여유 메모리를 증명하지는 않습니다. 모델 버전·시퀀스 설정·CUDA 할당·다른 프로세스에 따라 실제 사용량이 달라집니다. CPU 인코더는 GPU 메모리를 줄이는 대신 큰 호스트 RAM과 느린 인코딩 시간을 요구합니다. 계획을 확인하고 승인된 실제 작업을 측정합니다. [Kimodo 설치·검증](KIMODO.md)을 참고하세요.
+## 기록 보존
 
 해석된 계획·실제 실행 설정·관찰한 실행 증거는 비공개 로컬 작업·출력 출처 기록에 보존합니다. 요청 제한·미적용 항목·관찰한 메모리를 구분해 보고하며, 계획이나 추론 성공은 시각 품질의 증거가 아닙니다. 에셋 공개 요청만으로 장비 세부 정보의 공개까지 승인된 것은 아닙니다.

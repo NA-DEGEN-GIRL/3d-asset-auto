@@ -2,23 +2,27 @@
 
 **한국어** | [English](CHARACTERS.en.md)
 
-생성 provider와 이후 편집은 독립적이고 기본 편집은 **로컬**입니다. LLM이 모델과 요청을 보고 정적 유지, 리그 없는 object 동작, 기존 리그 활용, SkinTokens 리깅 초안, 사용자 Blender 스크립트 중 필요한 방식을 고릅니다. 이 문서는 `process`의 리깅·기본 동작·GeoSAM2 분리를 다룹니다. 사용자 동작·리그/가중치 수정·클립 병합은 [Blender 편집 가이드](BLENDER.md)를 사용합니다. API 키나 Tripo 크레딧은 필요하지 않고, 모델은 해당 추론이 필요할 때만 설치합니다.
+생성 방법과 이후 편집은 따로 고르며 편집의 기본은 **로컬**입니다. LLM이 모델과 요청을 보고 정적 유지, 리그 없는 object 동작, 기존 리그 활용, SkinTokens 리깅 초안, Blender 스크립트 중 필요한 방식을 고릅니다. 이 문서는 `process`의 리깅·기본 동작·부품 분리를 다룹니다. 사람 동작은 [사람 동작 만들기](MOTION.md), 리그·가중치 수정과 클립 병합은 [Blender 편집](BLENDER.md)에 있습니다.
 
-사용자가 Tripo를 명시한 경우에만 `provider: "tripo"` 또는 기존 `tripo-process` 명령을 사용합니다. 설치 실패나 키 보유를 이유로 provider를 자동 전환하지 않습니다. 유료 옵션의 비용·리깅 방향·원격 복구는 [Tripo 가이드](TRIPO.md#리깅애니메이션부품-분리)를 참고합니다.
+사용자가 Tripo를 명시한 경우에만 `provider: "tripo"` 또는 `tripo-process` 명령을 사용합니다. 작업 실패나 키 보유를 이유로 자동 전환하지 않습니다. 유료 옵션의 비용·리깅 방향·원격 복구는 [Tripo 가이드](TRIPO.md#리깅애니메이션부품-분리)를 참고합니다.
 
-## 입력과 처리 방식
+## 추론은 comfy-bridge가 합니다
 
-입력은 완료된 **정확한 `asset_id`와 부모 `revision`**입니다. TRELLIS·Tripo·import 등 원래 생성기와 후처리 provider는 독립적입니다. 결과는 부모·원본·해시를 보존한 새 revision에 저장합니다.
+[모델 생성](../.agents/skills/3d-assets/references/generation.md)과 마찬가지로 리깅, 부품 분리, 사람 동작의 추론은 `comfy-bridge`가 운영자의 Comfy3D 서버에 보내 처리합니다. 이 저장소에는 해당 모델을 설치하지 않습니다. 예외는 [머리카락 도구](../.agents/skills/3d-assets/references/hair.md) 하나입니다. Blender 작업은 추론이 아니므로 이 런타임에서 바로 실행합니다.
 
-| operation | 기본 로컬 처리 | 필요한 입력 |
+역할은 이렇게 나눕니다.
+
+- **comfy-bridge:** 입력을 넣으면 사람이나 LLM의 판단 없이 결과가 나오는 자동 작업
+- **이 스킬과 LLM:** 무엇을 만들지 정하기, 결과 보기, 부품 점과 뼈 이름 정하기, 고치기, 합격 판단
+
+| operation | 하는 일 | 필요한 입력 |
 | --- | --- | --- |
-| `rig` | SkinTokens가 골격·스킨 가중치를 추론하고 원본 메시로 전달 | 완료된 정적 GLB |
-| `animate` | Blender의 실제 뼈에 절차적 이족 IK·회전 적용 | 완료된 리그, 확인된 뼈 이름 |
-| `segment` | GeoSAM2의 학습된 점 프롬프트 마스크를 메시 면으로 전파 | 정적 GLB의 준비된 뷰, LLM이 지정한 부품별 점 |
+| `rig` | SkinTokens가 골격·스킨 가중치를 추론 | 완료된 정적 GLB |
+| `animate` | Blender의 실제 뼈에 절차적 이족 IK·회전 적용 (추론 없음) | 완료된 리그, 확인된 뼈 이름 |
+| `segment` + 점 | GeoSAM2가 지정한 부품을 메시 면으로 분리 | 정적 GLB의 준비된 뷰, LLM이 지정한 부품별 점 |
+| `segment` | 형태만 보고 자동 분리 | 정적 GLB |
 
-SkinTokens는 학습된 리깅 초안이고 GeoSAM2는 학습된 마스크입니다. 수동 뼈 배치나 연결 성분 분할을 이 모델의 추론 결과로 기록하지 않습니다. `process`의 동작은 **절차적 이족 프리셋**입니다. 사용자가 Kimodo를 명시한 경우에만 별도 [Kimodo `text-motion`](KIMODO.md)으로 학습된 사람 모션을 생성하고, 사용자 동작·비이족 리그의 수정은 Blender 스크립트로 작성합니다. Kimodo의 관찰한 뼈 대응 기반 적용 외에 범용 자동 리타게팅 해법, 자동 리토폴로지·텍스처 재베이크는 제공하지 않습니다.
-
-설치는 [로컬 후처리 설치](../INSTALL.md#local-postprocessing-on-demand)를 따릅니다. 리깅·분리 추론은 Linux 또는 Windows의 WSL에서 실행하고, 일반 후처리·렌더는 설치된 Blender를 사용합니다. 절차적 동작·Blender 편집에는 추가 AI 모델이 필요 없고, 사용자가 Kimodo 모션을 명시적으로 선택한 경우에만 해당 환경·모델을 설치합니다.
+입력은 완료된 **정확한 `asset_id`와 부모 `revision`**이고, 결과는 부모·원본·해시를 보존한 새 revision에 저장합니다. 제출 전에 작업 ID를 기록하므로 중단된 작업은 다시 보내지 않고 이어받습니다. 수동 뼈 배치나 형태 분리를 학습 모델의 의미 추론으로 기록하지 않습니다.
 
 ## 리깅
 
@@ -38,7 +42,7 @@ uv run --no-sync python -m asset_auto.cli process .work/rig.json --async
 uv run --no-sync python -m asset_auto.cli job JOB_ID
 ```
 
-SkinTokens는 선택한 현재 GLB를 입력으로 사용하고 `use_transfer`로 예측된 골격·가중치를 원본 메시로 전달합니다. 완료 응답만으로 리깅을 승인하지 않습니다. 출력의 스킨·무가중치 정점·뼈 계층과 실제 5방향 렌더를 읽고 원본 실루엣·재질이 유지되었는지 검사합니다. 추론한 `bone_숫자` 이름에 신체 부위 의미가 있다고 가정하지 않습니다. 필요하면 이 초안을 `blender-edit`로 다듬습니다.
+SkinTokens는 메시 하나로 된 모델만 받습니다. 여러 물체로 이뤄진 모델은 런타임이 합친 사본을 보내고, 돌아온 골격과 가중치를 원래 물체들에 옮겨 붙입니다. 물체의 이름·분리 상태·재질은 그대로이고 결과에 `rigged_as_one_mesh`가 남습니다. 완료 응답만으로 리깅을 승인하지 않습니다. 출력의 스킨·무가중치 정점·뼈 계층과 실제 5방향 렌더를 읽고 원본 실루엣·재질이 유지되었는지 검사합니다. 추론한 `bone_숫자` 이름에 신체 부위 의미가 있다고 가정하지 않습니다. 필요하면 이 초안을 `blender-edit`로 다듬습니다.
 
 ## 애니메이션
 
@@ -56,7 +60,7 @@ SkinTokens는 선택한 현재 GLB를 입력으로 사용하고 `use_transfer`�
 
 `.work/walk.json`에 저장한 뒤 `process-plan`과 `process --async`를 사용합니다. `animation`은 `idle`·`walk`·`run`, 기본값은 `walk`이고 `animate_in_place`는 기본 `true`입니다. 로컬 결과는 **부모의 다른 클립을 유지하고 요청한 프리셋만 추가·교체한 새 GLB revision**입니다. `idle` 결과에 `walk`, 그 결과에 `run`을 추가하면 세 클립을 함께 전달할 수 있습니다. 별도 revision이나 외부 파일의 동작은 [클립 병합](BLENDER.md#여러-동작을-하나의-glb로)을 사용합니다.
 
-알려진 뼈 이름은 자동 연결할 수 있습니다. 이름이 불분명하면 LLM이 검사 결과의 실제 `head_world`·`tail_world`·부모 계층을 읽고 `bone_map`을 작성합니다. 사용자가 뼈를 수동 지정해야 하는 작업으로 돌리지 않으며 숫자 이름으로 의미를 추측하지 않습니다. 다음은 형식 예시이고 값은 실제 이름으로 바꿉니다:
+알려진 뼈 이름은 자동 연결할 수 있습니다. 이름이 불분명하면 LLM이 검사 결과의 `head_world`·`tail_world`·부모 계층을 읽고 `bone_map`을 작성합니다. 사용자가 뼈를 수동 지정해야 하는 작업으로 돌리지 않으며 숫자 이름으로 의미를 추측하지 않습니다. 다음은 형식 예시이고 값은 실제 이름으로 바꿉니다:
 
 ```json
 {
@@ -83,16 +87,31 @@ SkinTokens는 선택한 현재 GLB를 입력으로 사용하고 `use_transfer`�
 
 자동 미리보기는 최대 8클립×3프레임입니다. import한 전체 클립은 보존되지만 `sampled_clips < total_clips`이면 나머지는 시각 미검토입니다. 샘플 프레임만으로 동작 전체 시간 구간을 검증했다고 보고하지 않습니다.
 
-## 자동 부품 분리와 이름 확인
+## 부품 분리와 이름 확인
 
-LLM이 준비된 모델 뷰를 보고 부품 이름과 점을 지정하며, GeoSAM2가 마스크를 다른 뷰와 메시 면으로 전파합니다. **최종 사용자에게 점이나 마스크를 그리라고 요구하는 흐름이 아닙니다.** 정적 부모에서 다음을 실행합니다:
+방법은 두 가지입니다.
+
+| 방법 | 언제 | 결과 |
+| --- | --- | --- |
+| **이름 있는 부품** | 머리·팔·가방처럼 의미대로 나눌 때 | LLM이 정한 이름의 부품과 `unclassified` |
+| **형태로 자동 분리** | 톱니·판처럼 형태가 뚜렷한 덩어리를 대강 나눌 때 | 크기순 번호가 붙은 부품. 의미는 LLM이 보고 정합니다. |
+
+이미 여러 물체로 된 모델을 형태로 나누면 원래 구분과 이름이 사라지고 새로 묶입니다. 원래 물체가 의미 있게 나뉘어 있다면 분리하지 말고 그대로 쓰거나 이름만 바꿉니다.
+
+형태로 나누려면 `segmentation_*` 없이 요청합니다.
+
+```json
+{"asset_id": "my-gear", "revision": "EXACT_STATIC_REVISION", "operation": "segment"}
+```
+
+이름 있는 부품은 LLM이 준비된 모델 뷰를 보고 부품 이름과 점을 지정하며, GeoSAM2가 마스크를 다른 뷰와 메시 면으로 전파합니다. **최종 사용자에게 점이나 마스크를 그리라고 요구하는 흐름이 아닙니다.** 정적 부모에서 다음을 실행합니다:
 
 ```sh
 uv run --no-sync python -m asset_auto.cli prepare-segment ASSET_ID REVISION --async
 uv run --no-sync python -m asset_auto.cli job JOB_ID
 ```
 
-결과의 `context`는 `.work/segment-contexts/` 아래 `context.json`입니다. 원본 GLB와 12개 뷰·기하 파일의 해시가 묶입니다. LLM은 1024×1024 `color_0000.png`부터 `color_0011.png`를 열어 부품이 잘 보이는 하나의 `segmentation_view`(0–11)를 선택하고, 그 이미지의 픽셀 좌표로 프롬프트를 작성합니다. 다음 좌표는 형식 예시이며 실제 관찰한 점으로 교체합니다:
+결과의 `context`는 `.work/segment-contexts/` 아래 `context.json`입니다. 원본 GLB와 12개 뷰의 해시, 뷰를 만든 작업 ID가 묶입니다. LLM은 1024×1024 `color_0000.png`부터 `color_0011.png`를 열어 부품이 잘 보이는 하나의 `segmentation_view`(0–11)를 선택하고, 그 이미지의 픽셀 좌표로 프롬프트를 작성합니다. 다음 좌표는 형식 예시이며 실제 관찰한 점으로 교체합니다:
 
 ```json
 {
@@ -108,7 +127,7 @@ uv run --no-sync python -m asset_auto.cli job JOB_ID
 }
 ```
 
-`.work/segment.json`에 저장한 뒤 `process-plan`과 `process --async`를 실행합니다. `positive_points`는 포함할 부위, `negative_points`는 제외할 부위이며 모두 선택한 원본 뷰 기준 `[x, y]` 픽셀입니다. 표시 크기가 줄어든 이미지를 보고 지정했다면 원래 1024 해상도로 좌표를 환산합니다. 원본 revision이나 context 파일이 바뀌었다면 다시 준비합니다.
+`.work/segment.json`에 저장한 뒤 `process-plan`과 `process --async`를 실행합니다. `positive_points`는 포함할 부위, `negative_points`는 제외할 부위이며 모두 선택한 원본 뷰 기준 `[x, y]` 픽셀입니다. 부품마다 여러 점을 넓게 찍습니다. 점이 적으면 큰 부분이 분류되지 않고, 배경에 찍힌 점은 작업을 실패시킵니다. 표시 크기가 줄어든 이미지를 보고 지정했다면 원래 1024 해상도로 좌표를 환산합니다. 원본 revision이나 context 파일이 바뀌었다면 다시 준비합니다.
 
 이름을 지정해도 의미 분리 성공은 보장되지 않습니다. 불확실하거나 분류되지 않은 면은 `unclassified`로 남기고 누락시키지 않습니다. 분리 경로는 원본 삼각형·UV·재질·노멀·위치를 보존하며, 예산을 넘더라도 자동 감면하지 않고 보고합니다. 전체 5방향, 검사 보고서, `part-previews.json`의 개별 PNG로 경계·겹침·누락·텍스처 보존을 검사합니다. 연결되지 않은 기하를 나누는 것만으로 의미 부품이 확인되었다고 기록하지 않습니다.
 
@@ -171,7 +190,7 @@ uv run --no-sync python -m asset_auto.cli resume-process ASSET_ID REVISION --asy
 uv run --no-sync python -m asset_auto.cli job JOB_ID
 ```
 
-복구 대상은 중단된 **새 자식 revision**입니다. `job`의 복구 대상과 오류를 확인하고 저장된 요청·provider로 이어갑니다. 로컬 모델 출력이 이미 저장되었다면 해시를 확인해 재사용하며, 추론이 끝나기 전 중단된 경우 계산을 다시 실행할 수 있습니다. source/context를 바꿔 기존 작업을 재개하지 않습니다.
+복구 대상은 중단된 **새 자식 revision**입니다. `job`의 복구 대상과 오류를 확인하고 저장된 요청·provider로 이어갑니다. 추론은 기록된 bridge 작업 ID로 이어받고 다시 제출하지 않습니다. 이미 받은 파일은 해시를 확인해 재사용합니다. source/context를 바꿔 기존 작업을 재개하지 않습니다.
 
 원래 생성 provider는 manifest에 보존하고, 로컬 후처리는 `local_processing`, Tripo 후처리는 `remote_processing`에 별도로 기록합니다. Tripo 원격 단계는 저장된 task ID를 재사용하고 불명확한 POST 결과를 자동 재전송하지 않습니다. 완료 revision은 덮어쓰지 않습니다.
 
@@ -182,6 +201,10 @@ MCP는 `process_plan`, `process_asset`, `prepare_local_segmentation`, `resume_as
 아래 기록은 당시의 제한된 검사 범위입니다. 새 기능·동작의 합격 조건은 [품질 명세](QUALITY.md)에서 사용 목적에 맞게 정합니다. 선택적 `assess`는 반복 경계, 조건부 저활동 구간·루트 이탈과 중요한 시점의 렌더를 추가하지만 접촉·자연스러움·게임 적용을 자동 승인하지 않습니다.
 
 기본 전달물은 `source.blend`, `asset.glb`, 검사·관찰 결과입니다. 실제 렌더를 검토한 범위만 `review`에 기록합니다. 엔진 검사는 프로젝트에 필요한 경우 선택하며 현재 웹 뷰어의 정적 로드를 애니메이션 검증으로 대신하지 않습니다.
+
+**2026-12-27 comfy-bridge 1.13.0:** 고블린 모델로 네 경로를 실행했습니다. 메시 하나인 모델의 리깅(52뼈, 32초)과 물체 36개인 모델의 리깅(49초, 물체 36개 유지, 무가중치 정점 0개)이 끝났습니다. 물체 36개인 모델을 형태로 나누자 3개로 다시 묶이며 원래 이름이 사라졌습니다. 점을 찍어 머리·자루·몸을 나눈 결과는 점이 적어 47,938면 중 32,151면이 미분류로 남았습니다. 실행 확인이며 부품 품질 검토는 하지 않았습니다.
+
+아래는 bridge로 옮기기 전, 이 저장소가 모델을 직접 설치해 실행하던 때의 기록입니다.
 
 로컬 GeoSAM2를 실제 설치·실행해 원본 18,984삼각형을 보존한 결과를 저장했습니다. LLM이 관찰해 지정한 10개 부품 이름과 `unclassified` 1개로 구성되며, 미분류 면은 2,283개(약 12%)입니다. 전체 5방향·개별 11개 이미지를 검토했습니다. 조립된 외관은 보존되었지만 눈·뒤머리·팔의 분류 누락, 작은 피부 조각 오분류, 열린 경계가 남아 **개별 의미 부품 품질은 초안·시각 검토 실패**로 기록했습니다. 마스크 추론 성공을 완전한 의미 분리 승인으로 간주하지 않습니다.
 

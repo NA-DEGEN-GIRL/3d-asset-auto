@@ -8,7 +8,7 @@ Run commands from the installed runtime root. Start with:
 uv run --no-sync python -m asset_auto.cli doctor
 ```
 
-Core setup is TRELLIS, weights and Blender. Missing optional Godot/web components do not block generation or local PNG review. Missing TRELLIS/reference input blocks default new-mesh generation. Explicit Tripo can work without local GPU/weights, but needs credentials, credits and Blender. Do not silently switch provider or substitute procedural modeling.
+Core setup is comfy-bridge and Blender. Missing optional Godot/web components do not block generation or local PNG review. A missing comfy-bridge or reference input blocks default new-mesh generation. Explicit Tripo works without comfy-bridge, but needs credentials, credits and Blender. Do not silently switch provider or substitute procedural modeling.
 
 ## Failed to fetch or connection refused when selecting an asset
 
@@ -48,17 +48,17 @@ An active viewer/job may hold environment files. Stop only confirmed relevant pr
 
 ## Missing tools or models
 
-Install only missing components (`blender`, `godot`, `trellis`, `models`). `--only core`, or no scope flag, installs the default core:
+When `doctor` shows `providers.local: false`, see whether `tools.comfy_bridge` or `tools.blender` is missing. `comfy-bridge` is a separate program: put it on PATH or name it in the [path configuration](../INSTALL.md#6-existing-tools-and-configuration), and check the gateway connection with `comfy-bridge doctor --json`. Install Blender with:
 
 ```sh
 uv run --no-sync python scripts/bootstrap.py --only blender
 ```
 
-For existing installations, see [path configuration](../INSTALL.md#6-existing-tools-and-configuration). TRELLIS must be ready for default generation; Godot may be unavailable. Explicit Tripo-only setups do not require TRELLIS. File discovery is not successful execution.
+`providers.trellis`, `models.missing` and Godot may be unavailable. Explicit Tripo-only setups do not require `comfy-bridge`. File discovery is not successful execution.
 
 ## Missing reference or old procedural requests
 
-Omitted provider means `local`, TRELLIS.2 through comfy-bridge; provide a real `image` path, or `views` for several directions. A host without a gateway names `provider: "trellis"`. Combining an image with `procedural`/`import` is rejected. Use a procedural recipe only for an explicitly requested procedural task. Saved revisions include their provider, so edits of old assets are unaffected by this default.
+Omitted provider means `local`, TRELLIS.2 through comfy-bridge; provide a real `image` path, or `views` for several directions. Combining an image with `procedural`/`import` is rejected. Use a procedural recipe only for an explicitly requested procedural task. Saved revisions include their provider, so edits of old assets are unaffected by this default.
 
 ## Download 403 or checksum mismatch
 
@@ -66,17 +66,15 @@ For anonymous GitHub rate limits, wait for recovery or use an already authorized
 
 Do not disable checksum verification. Check source/network, then rerun the affected download. Valid caches are reused and failed `.part` downloads are rewritten. Do not delete model/asset directories to fix one download.
 
-For Kimodo encoder 401/403 errors, see [account and token access](KIMODO.en.md#install-when-needed).
-
 ## Submitted job is absent from the library or interrupted
 
 ```sh
 uv run --no-sync python -m asset_auto.cli job JOB_ID
 ```
 
-Read `.assets/jobs/JOB_ID/job.json`, `worker.log` and revision `trellis.log`/`blender.log`. `running` may mean waiting for the GPU lock. Do not submit a duplicate. A revision without a completed manifest is excluded from the library.
+Read `.assets/jobs/JOB_ID/job.json`, `worker.log` and the revision's `comfy-bridge.json`/`blender.log`. `running` may mean waiting for the gateway or a Blender slot. Do not submit a duplicate. A revision without a completed manifest is excluded from the library.
 
-`interrupted` means the worker disappeared; it does not resume automatically. For TRELLIS, diagnose the logs before intentionally starting another job. For VRAM problems, inspect competing GPU work and start validation at resolution 512; no setting guarantees every GPU.
+`interrupted` means the worker disappeared; it does not resume automatically. A bridge job may still be running on the gateway, so continue its recorded ID with `resume-generate`, `resume-process` or `resume-motion` instead of submitting again.
 
 Tripo may continue remotely after a local interruption. Resume known tasks with `resume-tripo ASSET_ID REVISION --async`. With an unknown submission and no task ID, reconcile on the dashboard before another generation. See [recovery](TRIPO.en.md#interruption-and-recovery).
 
@@ -96,11 +94,13 @@ Import rigs with `asset_kind: "character"`, unrigged object/morph clips with `an
 
 Check the exact completed parent. Local rigging/segmentation need static parents; biped presets need a rig. Local animation accepts external rigs without remote IDs. Object/custom motion uses Blender scripts. Only explicitly selected Tripo animation needs a Tripo `rig_task_id`.
 
-Install the [needed local backend](../INSTALL.md#local-postprocessing-on-demand), checking CUDA/WSL readiness. Installation failure does not justify a key request or paid fallback. An installation marker does not prove output quality.
+Rigging, segmentation and motion inference runs in comfy-bridge. After a failure, read the state and job ID in the revision's `comfy-bridge.json` and look up the cause with `comfy-bridge status ID`. For `submission_unknown`, continue with `resume-process` or `resume-motion` instead of sending it again. A missing bridge or a stopped gateway does not justify installing models on this machine or switching to Tripo.
+
+When a transferred motion looks wrong, check it step by step: `keep_posture` for a straightened back or bowed head, `forward_axis` and `start_heading_degrees` for a wrong facing, `bone_map` for swapped limbs. If limbs are hidden in the video itself, transfer settings cannot repair it. See [making human motion](MOTION.en.md).
 
 The agent maps unknown bones from actual positions/hierarchy. Local presets need one armature, valid weights and positive uniform scale; walking/running need both thigh→shin→foot chains, while idle needs chest. Do not infer roles from numbers or invent replacement bones to hide a mismatch.
 
-Segmentation context binds the exact source and twelve view hashes. Re-prepare changed inputs. The agent chooses actual pixel points; the user need not draw masks. Retain unclassified faces and report budget excess without automatic decimation. Successful inference with missing/misclassified parts is still a failed semantic review.
+Segmentation context binds the exact source and twelve view hashes. Re-prepare changed inputs. The agent chooses actual pixel points; the user need not draw masks. The error `point is on the context background` means a point missed the model. Retain unclassified faces and report budget excess without automatic decimation. Successful inference with missing/misclassified parts is still a failed semantic review.
 
 For a rejected Tripo rig check, inspect the actual front and `rig_forward_axis`; +Z is only a default. Provider +X conversion is specific to Tripo. Resume the saved incomplete processing child with `resume-process`; never automatically retry an unknown remote submission. See [processing recovery](CHARACTERS.en.md#records-and-recovery).
 

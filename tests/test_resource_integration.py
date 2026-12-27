@@ -12,9 +12,6 @@ import pytest
 from asset_auto import (
     cli,
     jobs,
-    kimodo_runtime,
-    local_parts,
-    local_rig,
     pipeline,
     resources,
     runtime_execution,
@@ -52,8 +49,7 @@ def private_configuration(tmp_path, monkeypatch):
 def selected_policy(path):
     write_json(path, {
         "gpu": [SAFE_GPU], "threads": 4, "protected_gpus": [PROTECTED_GPU], "max_parallel_blender": 1,
-        "runtimes": {"kimodo": {"gpu": [MOTION_GPU], "threads": 2, "text_encoder_device": "cpu"},
-                     "blender": {"threads": 1}},
+        "runtimes": {"trellis": {"gpu": [MOTION_GPU], "threads": 2}, "blender": {"threads": 1}},
     })
 
 
@@ -66,7 +62,7 @@ def test_cli_resource_report_does_not_apply_process_controls(
     assert cli.main() == 0
     report = json.loads(capsys.readouterr().out)
     assert report["policy"]["gpu"] == [SAFE_GPU]
-    assert report["runtimes"]["kimodo"]["selected_gpus"][0]["uuid"] == SAFE_GPU
+    assert report["runtimes"]["trellis"]["selected_gpus"][0]["uuid"] == SAFE_GPU
     assert report["sources"]["gpu"] == str(private_configuration)
 
 
@@ -82,14 +78,13 @@ def test_cli_exec_routes_runtime_override_without_mutating_parent_environment(
         return SimpleNamespace(returncode=0)
 
     monkeypatch.setattr(runtime_execution.subprocess, "run", run)
-    monkeypatch.setattr(sys, "argv", ["assetctl", "--root", str(tmp_path), "resources", "--runtime", "kimodo",
+    monkeypatch.setattr(sys, "argv", ["assetctl", "--root", str(tmp_path), "resources", "--runtime", "trellis",
                                       "--exec", "--", "mock-python", "a script.py", "literal argument"])
     assert cli.main() == 0
     assert launches[0][0] == ["mock-python", "a script.py", "literal argument"]
     env = launches[0][1]["env"]
     assert env["CUDA_VISIBLE_DEVICES"] == MOTION_GPU
     assert env["OMP_NUM_THREADS"] == "2"
-    assert env["TEXT_ENCODER_DEVICE"] == "cpu"
     assert dict(os.environ) == before
     assert capsys.readouterr().err == ""
 
@@ -142,8 +137,8 @@ def test_generation_routes_trellis_then_blender_with_matching_flags_env_and_mani
     assert [trellis[0][0], blender[0][0]] == ["mock-trellis", "mock-blender"]
     if configured:
         assert trellis[0][trellis[0].index("--gpu") + 1] == "0"
-        assert trellis[0][trellis[0].index("--threads") + 1] == "4"
-        assert trellis[1]["env"]["CUDA_VISIBLE_DEVICES"] == SAFE_GPU
+        assert trellis[0][trellis[0].index("--threads") + 1] == "2"
+        assert trellis[1]["env"]["CUDA_VISIBLE_DEVICES"] == MOTION_GPU
         assert blender[0][1:3] == ["--threads", "1"]
         assert blender[1]["env"]["ASSET_AUTO_BLENDER_CPU"] == "1"
         assert blender[1]["env"]["OMP_NUM_THREADS"] == "1"
@@ -163,36 +158,8 @@ def test_generation_routes_trellis_then_blender_with_matching_flags_env_and_mani
     assert all(record["state"] == "completed" for record in runs.values())
     if configured:
         trellis_report = runs["trellis.resources.json"]
-        assert trellis_report["child_environment"]["CUDA_VISIBLE_DEVICES"] == SAFE_GPU
+        assert trellis_report["child_environment"]["CUDA_VISIBLE_DEVICES"] == MOTION_GPU
         assert trellis_report["resolved"]["sources"]["gpu"] == str(private_configuration)
-
-
-def test_parts_blender_context_uses_blender_policy(tmp_path, monkeypatch, private_configuration):
-    selected_policy(private_configuration)
-    monkeypatch.setattr(local_parts, "executable", lambda *args: "mock-blender")
-    launched = []
-    monkeypatch.setattr(runtime_execution.subprocess, "run", lambda command, **kwargs: (
-        launched.append((command, kwargs)) or SimpleNamespace(returncode=0)))
-    local_parts._blender(tmp_path, {"action": "prepare"}, tmp_path, "prepare")
-    command, options = launched[0]
-    assert command[1:3] == ["--threads", "1"]
-    assert options["env"]["ASSET_AUTO_BLENDER_CPU"] == "1"
-    assert read_json(tmp_path / "prepare.resources.json")["runtime"] == "blender"
-
-
-def test_model_runner_uses_kimodo_override_independently_of_trellis(
-        tmp_path, monkeypatch, private_configuration):
-    selected_policy(private_configuration)
-    monkeypatch.setattr(kimodo_runtime, "os", SimpleNamespace(name="posix"))
-    command = kimodo_runtime.worker_command(tmp_path, tmp_path / "infer.py", tmp_path / "request.json", {})
-    launched = []
-    monkeypatch.setattr(runtime_execution.subprocess, "run", lambda argv, **kwargs: (
-        launched.append((argv, kwargs)) or SimpleNamespace(returncode=0)))
-    pipeline.run_logged(command, tmp_path / "kimodo.log", cwd=tmp_path, runtime="kimodo")
-    assert launched[0][0][0] == str(tmp_path / ".runtime/kimodo/.venv/bin/python")
-    assert launched[0][1]["env"]["CUDA_VISIBLE_DEVICES"] == MOTION_GPU
-    assert launched[0][1]["env"]["TEXT_ENCODER_DEVICE"] == "cpu"
-    assert read_json(tmp_path / "kimodo.resources.json")["runtime"] == "kimodo"
 
 
 def test_job_records_resource_failure_before_starting_model(tmp_path, monkeypatch):
@@ -254,17 +221,3 @@ def test_job_persists_waiting_progress_and_restores_observer_after_completion(
     else:
         assert result["resource_progress"] == completed
         assert "error" not in result
-
-
-@pytest.mark.parametrize("runtime", ["kimodo", "local_rig"])
-def test_active_policy_blocks_wsl_before_path_translation_on_any_host(
-        tmp_path, monkeypatch, private_configuration, runtime):
-    selected_policy(private_configuration)
-    monkeypatch.setattr(local_rig, "os", SimpleNamespace(name="posix"))
-    monkeypatch.setattr(local_rig, "wsl_path", lambda *args: pytest.fail("WSL path probe must not start"))
-    installed = {"platform": "wsl", "wsl_distribution": "mock-distro"}
-    with pytest.raises(resources.ResourcePolicyError, match="native"):
-        if runtime == "kimodo":
-            kimodo_runtime.worker_command(tmp_path, tmp_path / "infer.py", tmp_path / "request.json", installed)
-        else:
-            local_rig.command(tmp_path, tmp_path, tmp_path / "input.glb", installed)

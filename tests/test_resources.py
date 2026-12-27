@@ -49,24 +49,23 @@ def test_no_config_preserves_environment_and_does_not_probe(host, monkeypatch):
     for runtime in resources.RUNTIMES:
         assert resources.child_env(host, runtime) is None
     assert resources.blender_threads(host) is None
-    assert resources.kimodo_text_encoder_device(host) is None
     resources.apply_process_resources(host)
     assert dict(os.environ) == original
 
 
 def test_merge_precedence_and_runtime_isolation(host, monkeypatch):
     configure(host, {"gpu": [GPU_A], "threads": 2, "nice": 5,
-                     "runtimes": {"blender": {"threads": 3}, "kimodo": {"gpu": [GPU_B]}}})
+                     "runtimes": {"blender": {"threads": 3}, "trellis": {"gpu": [GPU_B]}}})
     host_path = host_config(host, {"version": 1, "threads": 4, "runtimes": {"blender": {"threads": 5}}})
     assert resources.resolve(host, "trellis")["effective"]["threads"] == 4
     assert resources.blender_threads(host) == 5
-    assert resources.resolve(host, "kimodo")["effective"]["gpu"] == [GPU_B]
+    assert resources.resolve(host, "trellis")["effective"]["gpu"] == [GPU_B]
     assert resources.resolve(host, "blender")["sources"]["threads"] == str(host_path)
     monkeypatch.setenv("ASSET_AUTO_THREADS", "6")
     monkeypatch.setenv("ASSET_AUTO_GPU", GPU_A)
     assert resources.blender_threads(host) == 6
-    assert resources.resolve(host, "kimodo")["effective"]["gpu"] == [GPU_A]
-    assert resources.resolve(host, "kimodo")["sources"]["gpu"] == "env:ASSET_AUTO_GPU"
+    assert resources.resolve(host, "trellis")["effective"]["gpu"] == [GPU_A]
+    assert resources.resolve(host, "trellis")["sources"]["gpu"] == "env:ASSET_AUTO_GPU"
 
 
 def test_override_file_replaces_xdg_path(host, monkeypatch):
@@ -169,15 +168,15 @@ def test_inventory_unavailable_rejects_explicit_uuid(host, monkeypatch):
     configure(host, {"gpu": [GPU_A]})
     monkeypatch.setattr(resources, "inventory", lambda: {"available": False, "reason": "not installed"})
     with pytest.raises(resources.ResourcePolicyError, match="Cannot validate"):
-        resources.runtime_check(host, "local_parts")
+        resources.runtime_check(host, "trellis")
 
 
 def test_protected_uuid_requires_runtime_opt_in(host):
     configure(host, {"gpu": [GPU_A], "protected_gpus": [GPU_A],
-                     "runtimes": {"local_rig": {"allow_protected": True}}})
+                     "runtimes": {"blender": {"allow_protected": True}}})
     with pytest.raises(resources.ResourcePolicyError, match="protected GPU"):
         resources.runtime_check(host, "trellis")
-    assert resources.runtime_check(host, "local_rig")["allowed"]
+    assert resources.runtime_check(host, "blender")["allowed"]
 
 
 def test_protected_gpu_auto_ambiguous_fails_but_cpu_blender_is_safe(host, monkeypatch):
@@ -196,17 +195,14 @@ def test_protected_gpu_auto_ambiguous_fails_but_cpu_blender_is_safe(host, monkey
 
 def test_runtime_child_overrides_are_isolated(host):
     configure(host, {"gpu": [GPU_A], "threads": 3,
-                     "runtimes": {"kimodo": {"gpu": [GPU_B], "text_encoder_device": "cpu", "threads": 2},
-                                  "blender": {"gpu": "cpu"}}})
+                     "runtimes": {"blender": {"gpu": "cpu", "threads": 2}}})
     original = dict(os.environ)
-    kimodo = resources.child_env(host, "kimodo")
-    assert kimodo["CUDA_VISIBLE_DEVICES"] == GPU_B
-    assert kimodo["TEXT_ENCODER_DEVICE"] == "cpu"
-    assert kimodo["OMP_NUM_THREADS"] == "2"
-    assert resources.child_env(host, "blender")["CUDA_VISIBLE_DEVICES"] == ""
+    blender = resources.child_env(host, "blender")
+    assert blender["CUDA_VISIBLE_DEVICES"] == ""
+    assert blender["OMP_NUM_THREADS"] == "2"
     trellis = resources.child_env(host, "trellis")
     assert trellis["CUDA_VISIBLE_DEVICES"] == GPU_A
-    assert "TEXT_ENCODER_DEVICE" not in trellis
+    assert trellis["OMP_NUM_THREADS"] == "3"
     assert dict(os.environ) == original
 
 
@@ -219,40 +215,6 @@ def test_launch_snapshot_keeps_child_selection_consistent_if_config_changes(host
     assert child["OMP_NUM_THREADS"] == "2"
     with pytest.raises(resources.ResourcePolicyError, match="another runtime"):
         resources.child_env(host, "blender", checked=checked)
-
-
-def test_kimodo_memory_uses_first_visible_device_not_combined_memory(host):
-    configure(host, {"gpu": [GPU_B, GPU_A]})
-    with pytest.raises(resources.ResourcePolicyError, match="17408 MiB"):
-        resources.runtime_check(host, "kimodo")
-    configure(host, {"gpu": [GPU_A, GPU_B]})
-    assert resources.runtime_check(host, "kimodo")["allowed"]
-
-
-def test_kimodo_mixed_mode_and_inherited_encoder(host, monkeypatch):
-    configure(host, {"gpu": [GPU_B]})
-    monkeypatch.setenv("TEXT_ENCODER_DEVICE", "cpu")
-    report = resources.runtime_check(host, "kimodo")
-    assert report["minimum_memory_mib"] == 2048
-    assert resources.kimodo_text_encoder_device(host) is None
-    assert resources.child_env(host, "kimodo")["TEXT_ENCODER_DEVICE"] == "cpu"
-    monkeypatch.setenv("TEXT_ENCODER_DEVICE", "invalid")
-    with pytest.raises(resources.ResourcePolicyError, match="TEXT_ENCODER_DEVICE"):
-        resources.runtime_check(host, "kimodo")
-
-
-def test_kimodo_explicit_encoder_takes_precedence_over_inherited_environment(host, monkeypatch):
-    configure(host, {"gpu": [GPU_B], "runtimes": {"kimodo": {"text_encoder_device": "cpu"}}})
-    monkeypatch.setenv("TEXT_ENCODER_DEVICE", "cuda")
-    assert resources.child_env(host, "kimodo")["TEXT_ENCODER_DEVICE"] == "cpu"
-
-
-def test_rig_estimate_advisory_and_trellis_has_no_universal_memory_gate(host):
-    configure(host, {"gpu": [GPU_B]})
-    report = resources.runtime_check(host, "local_rig")
-    assert report["allowed"]
-    assert any("14 GiB" in warning for warning in report["warnings"])
-    assert resources.runtime_check(host, "trellis")["allowed"]
 
 
 def test_cpu_affinity_must_be_current_allowed_subset(host, monkeypatch):
@@ -326,7 +288,7 @@ def test_describe_is_read_only_reports_policy_sources_status_and_actual_state(ho
     assert report["policy"]["gpu"] == [GPU_B]
     assert report["sources"]["gpu"].endswith("asset-system.local.json")
     assert report["gpu_inventory"]["available"]
-    assert report["runtimes"]["kimodo"]["allowed"] is False
+    assert set(report["runtimes"]) == {"trellis", "blender"}
     assert report["runtimes"]["trellis"]["selected_gpus"][0]["uuid"] == GPU_B
     assert report["actual_process"]["environment"]["CUDA_VISIBLE_DEVICES"] == "inherited-value"
     assert dict(os.environ) == original
@@ -346,3 +308,12 @@ def test_inventory_uses_read_only_uuid_query(monkeypatch):
     assert report["gpus"] == [{"uuid": GPU_A, "name": "Synthetic, GPU", "memory_total_mib": 24576}]
     assert calls[0][0] == ["nvidia-smi", "--query-gpu=uuid,name,memory.total", "--format=csv,noheader,nounits"]
     assert calls[0][1]["timeout"] == 15
+
+
+def test_policy_files_written_for_the_former_local_runtimes_still_load(host):
+    configure(host, {"gpu": [GPU_A], "runtimes": {
+        "kimodo": {"gpu": [GPU_B], "text_encoder_device": "cpu"}, "local_rig": {"threads": 2}, "local_parts": {"threads": 2}}})
+    assert resources.runtime_check(host, "trellis")["allowed"]
+    assert set(resources.describe(host)["runtimes"]) == {"trellis", "blender"}
+    with pytest.raises(resources.ResourcePolicyError, match="Unknown resource runtime"):
+        resources.runtime_check(host, "kimodo")

@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from . import jobs
-from .models import AssessmentRequest, AssetSpec, EditRequest, KimodoMotionRequest
+from .models import AssessmentRequest, AssetSpec, EditRequest, MotionRequest
 from .pipeline import (
     edit_asset,
     generate,
@@ -28,7 +28,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("doctor")
     resource_command = commands.add_parser("resources", help="Inspect private host policy or run a guarded command")
-    resource_command.add_argument("--runtime", choices=("trellis", "kimodo", "local_rig", "local_parts", "blender"))
+    resource_command.add_argument("--runtime", choices=("trellis", "blender"))
     resource_mode = resource_command.add_mutually_exclusive_group()
     resource_mode.add_argument("--shell-prefix", action="store_true")
     resource_mode.add_argument("--exec", dest="execute", action="store_true")
@@ -38,7 +38,7 @@ def main():
     for operation in ("generate-plan", "tripo-plan"):
         command = commands.add_parser(operation)
         command.add_argument("spec", type=Path)
-    command = commands.add_parser("text-motion-plan")
+    command = commands.add_parser("motion-plan")
     command.add_argument("spec", type=Path)
     command = commands.add_parser("compare-animations")
     command.add_argument("spec", type=Path)
@@ -50,12 +50,12 @@ def main():
         command.add_argument("asset_id")
         command.add_argument("revision")
         command.add_argument("--async", dest="background", action="store_true")
-    for operation in ("resume-process", "resume-tripo-process", "prepare-segment", "resume-text-motion", *jobs.AUTHORING_RESUMES):
+    for operation in ("resume-process", "resume-tripo-process", "prepare-segment", "resume-motion", *jobs.AUTHORING_RESUMES):
         command = commands.add_parser(operation)
         command.add_argument("asset_id")
         command.add_argument("revision")
         command.add_argument("--async", dest="background", action="store_true")
-    for operation in ("generate", "edit", "process", "tripo-process", "assess", "text-motion", *jobs.AUTHORING_MODELS):
+    for operation in ("generate", "edit", "process", "tripo-process", "assess", "motion", *jobs.AUTHORING_MODELS):
         command = commands.add_parser(operation)
         command.add_argument("spec", type=Path)
         command.add_argument("--async", dest="background", action="store_true")
@@ -110,21 +110,21 @@ def main():
             from .models import AnimationComparisonRequest
 
             result = compare_request(root, AnimationComparisonRequest.model_validate(read_json(args.spec)))
-        elif args.command in ("text-motion-plan", "text-motion"):
-            from . import text_motion
+        elif args.command in ("motion-plan", "motion"):
+            from . import motion
 
-            request = KimodoMotionRequest.model_validate(read_json(args.spec))
-            if args.command == "text-motion-plan":
-                result = text_motion.plan(root, request)
+            request = MotionRequest.model_validate(read_json(args.spec))
+            if args.command == "motion-plan":
+                result = motion.plan(root, request)
             elif args.background:
-                result = jobs.submit(root, "text-motion", request.model_dump())
+                result = jobs.submit(root, "motion", request.model_dump())
             else:
-                result = text_motion.generate(root, request)
-        elif args.command == "resume-text-motion":
-            from . import text_motion
+                result = motion.generate(root, request)
+        elif args.command == "resume-motion":
+            from . import motion
 
             payload = {"asset_id": args.asset_id, "revision": args.revision}
-            result = jobs.submit(root, args.command, payload) if args.background else text_motion.resume(root, **payload)
+            result = jobs.submit(root, args.command, payload) if args.background else motion.resume(root, **payload)
         elif args.command == "assess":
             from .assessment import assess
 

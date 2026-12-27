@@ -221,9 +221,10 @@ class PostprocessRequest(StrictModel):
             if getattr(self, field) is not None and (self.provider != "tripo" or self.operation not in operations):
                 raise ValueError(f"{field} applies only to Tripo {'/'.join(operations)}")
         if self.provider == "local" and self.operation == "segment":
-            if not self.segmentation_context or not self.segmentation_parts:
-                raise ValueError("Local segmentation requires a prepared context and observed part prompts; use prepare-segment first")
-            if len({part.name for part in self.segmentation_parts}) != len(self.segmentation_parts):
+            if bool(self.segmentation_context) != bool(self.segmentation_parts):
+                raise ValueError("Named parts need both a prepare-segment context and observed part prompts; "
+                                 "leave out both to split the mesh by shape")
+            if self.segmentation_parts and len({part.name for part in self.segmentation_parts}) != len(self.segmentation_parts):
                 raise ValueError("Segmentation part names must be unique")
         if self.bone_map is not None:
             if self.operation != "animate" or not self.bone_map or any(not k.strip() or not v.strip() for k, v in self.bone_map.items()):
@@ -399,22 +400,37 @@ class AssessmentRequest(StrictModel):
         return self
 
 
-class KimodoMotionRequest(StrictModel):
+class MotionRequest(StrictModel):
+    """Human motion for an existing rig, from exactly one of a video, a text prompt or an earlier bridge motion job."""
+
     asset_id: AssetId
     revision: RevisionId
-    prompt: str = Field(min_length=1, max_length=2000)
     clip_name: ClipName
-    duration_seconds: float = Field(4, ge=2, le=10)
-    seed: int = Field(42, ge=0, le=2147483647)
-    diffusion_steps: int = Field(100, ge=10, le=500)
     bone_map: dict[str, str] = Field(min_length=1, max_length=77)
+    video: str | None = Field(None, min_length=1)
+    prompt: str | None = Field(None, min_length=1, max_length=1200)
+    job_id: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")
+    camera: Literal["static", "background"] = "static"
+    duration_seconds: float | None = Field(None, ge=1, le=10)
+    seed: int | None = Field(None, ge=0, le=2147483647)
+    diffusion_steps: int | None = Field(None, ge=1, le=100)
     forward_axis: Literal["+x", "-x", "+y", "-y"] = "-y"
+    # Where the hips point in the first frame, measured from straight ahead; null keeps the source's own angle.
+    start_heading_degrees: float | None = Field(0, ge=-180, le=180)
+    # Keep the rig's own back, neck, head and foot posture; false straightens them to the source's standing pose.
+    keep_posture: bool = True
     in_place: bool = False
     description: str = ""
 
     @model_validator(mode="after")
-    def valid_mapping(self):
-        if not self.prompt.strip() or not self.clip_name.strip():
+    def valid_motion(self):
+        if sum(value is not None for value in (self.video, self.prompt, self.job_id)) != 1:
+            raise ValueError("Choose exactly one motion source: video, prompt or job_id")
+        if self.prompt is None and any(v is not None for v in (self.duration_seconds, self.seed, self.diffusion_steps)):
+            raise ValueError("duration_seconds, seed and diffusion_steps apply only to a prompt")
+        if self.video is None and self.camera != "static":
+            raise ValueError("camera applies only to a video")
+        if self.prompt is not None and not self.prompt.strip() or not self.clip_name.strip():
             raise ValueError("Motion prompt and clip_name must not be blank")
         if any(not key.strip() or not value.strip() for key, value in self.bone_map.items()):
             raise ValueError("Map SOMA joint names to observed target bone names")

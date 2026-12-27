@@ -1,15 +1,21 @@
-"""Local postprocessing dispatch, with immutable inputs and recoverable model outputs."""
+"""Local postprocessing dispatch, with immutable inputs and recoverable outputs.
+
+Rig and segment inference runs as comfy-bridge tasks. The idle/walk/run presets
+are Blender keyframes made here and use no model.
+"""
 
 from __future__ import annotations
 
 import hashlib
 import json
-from contextlib import nullcontext
+import shutil
+import struct
 from pathlib import Path
 
+from . import comfy_bridge
 from .store import now, read_json, write_json
 
-BACKENDS = {"rig": "skintokens", "animate": "procedural-biped-ik-v1", "segment": "geosam2"}
+CONTEXT_SCHEMA = "asset-auto-segment-views-v2"
 
 
 def _sha(path):
@@ -17,33 +23,18 @@ def _sha(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def backend(request):
+    if request.operation == "segment":
+        return "geosam2" if request.segmentation_parts else "cpu_shape"
+    return {"rig": "skintokens", "animate": "procedural-biped-ik-v1"}[request.operation]
+
+
 def plan(root, request, source_manifest=None):
     if request.provider != "local":
         raise ValueError("Local processing requires provider: local")
-    result = {
-        "provider": "local", "operation": request.operation, "backend": BACKENDS[request.operation],
-        "estimated_credits": 0, "paid": False, "inference_network_required": False,
-        "model_installation_may_require_download": request.operation != "animate",
-    }
-    if request.operation == "rig":
-        from .local_rig import capability
-
-        result["installation"] = capability(root)
-    elif request.operation == "segment":
-        from .local_parts import _context, available
-
-        result["installation"] = available(root)
-        if source_manifest is not None:
-            from .store import Store
-
-            source = Store(root).revision(request.asset_id, request.revision) / "asset.glb"
-            context_path, context = _context(request.segmentation_context, source, root=root)
-            result["context_source_sha256"] = context["source_sha256"]
-            result["context"] = str(context_path)
-        result.update(seed_view=request.segmentation_view,
-                      prompted_parts=[part.name for part in request.segmentation_parts])
-        result.setdefault("context", request.segmentation_context)
-    else:
+    result = {"provider": "local", "operation": request.operation, "backend": backend(request),
+              "estimated_credits": 0, "paid": False}
+    if request.operation == "animate":
         from .settings import executable
 
         try:
@@ -53,7 +44,105 @@ def plan(root, request, source_manifest=None):
         result.update(animation=request.animation, bone_map=request.bone_map,
                       bone_mapping="explicit observed map or recognized bone names",
                       motion_method="local procedural inverse kinematics; not captured motion")
+        return result
+    result.update(client=comfy_bridge.capability(root), sends_input_to="the operator's own Comfy3D gateway")
+    if request.segmentation_parts:
+        result.update(seed_view=request.segmentation_view, context=request.segmentation_context,
+                      prompted_parts=[part.name for part in request.segmentation_parts])
+        if source_manifest is not None:
+            from .store import Store
+
+            source = Store(root).revision(request.asset_id, request.revision) / "asset.glb"
+            path, _ = segment_context(root, request.segmentation_context, source)
+            result["context"] = str(path)
     return result
+
+
+def prepare_views(root, source_glb, out):
+    """Twelve numbered pictures of the exact GLB. The agent marks parts on one of them."""
+    record, folder, receipt = comfy_bridge.run_task(root, out, ["views", str(source_glb)],
+                                                    resume_with="comfy-bridge status")
+    images = []
+    for index in range(12):
+        path = comfy_bridge.result_file(folder, receipt, f"color_{index:04d}.png")
+        images.append({"view": index, "file": path.relative_to(out).as_posix(), "sha256": _sha(path)})
+    context = {"schema": CONTEXT_SCHEMA, "source_sha256": _sha(source_glb), "views_id": record["request_id"],
+               "resolution": 1024, "images": images}
+    write_json(out / "context.json", context)
+    return context | {"context": str(out / "context.json"), "images": [str(out / image["file"]) for image in images]}
+
+
+def segment_context(root, path, source_glb):
+    path = Path(path).expanduser()
+    path = (path if path.is_absolute() else Path(root) / path).resolve()
+    path = path / "context.json" if path.is_dir() else path
+    data = read_json(path)
+    if data.get("schema") != CONTEXT_SCHEMA:
+        raise ValueError("Unsupported segmentation context; run prepare-segment again")
+    if data.get("source_sha256") != _sha(source_glb):
+        raise ValueError("Segmentation context does not match the exact source GLB")
+    for image in data["images"]:
+        file = path.parent / image["file"]
+        # The points are pixels of these pictures.
+        if not file.is_file() or _sha(file) != image["sha256"]:
+            raise ValueError(f"Segmentation context picture changed or is missing: {image['file']}")
+    return path, data
+
+
+def mesh_objects(path):
+    """How many objects of the GLB carry a mesh."""
+    with Path(path).open("rb") as stream:
+        length = struct.unpack("<12xI4x", stream.read(20))[0]
+        document = json.loads(stream.read(length))
+    return sum("mesh" in node for node in document.get("nodes", []))
+
+
+def _rig_parts(root, out, action, **files):
+    from .pipeline import run_logged
+    from .settings import executable
+
+    request = out / f"rig-{action}-request.json"
+    write_json(request, {"action": action, **{name: str(path) for name, path in files.items()}})
+    run_logged([executable(root, "blender"), "--background", "--factory-startup", "--disable-autoexec",
+                "--python-exit-code", "1", "--python", str(Path(__file__).with_name("blender_rig_parts_worker.py")),
+                "--", str(request)], out / f"rig-{action}.log", cwd=root, runtime="blender")
+
+
+def rig(root, request, out, source_glb):
+    result = {"backend": backend(request), "learned_inference": True, "rig_review": "pending"}
+    parts, sent = mesh_objects(source_glb), source_glb
+    if parts > 1:
+        # SkinTokens stops on more than one mesh. It gets a joined copy, and its weights return to the separate parts.
+        sent = out / "rig-input.glb"
+        if not sent.is_file():
+            _rig_parts(root, out, "join", source=source_glb, output=sent)
+    _, folder, receipt = comfy_bridge.run_task(root, out, ["rig", str(sent)])
+    rigged = comfy_bridge.result_file(folder, receipt, "rigged.glb")
+    if parts > 1:
+        _rig_parts(root, out, "restore", source=source_glb.with_name("source.blend"), rigged=rigged, output=out / "generated.blend")
+        return result | {"generated_file": "generated.blend", "rigged_as_one_mesh": parts}
+    shutil.copy2(rigged, out / "generated.glb")
+    return result
+
+
+def segment(root, request, out, source_glb):
+    if request.segmentation_parts:
+        _, context = segment_context(root, request.segmentation_context, source_glb)
+        points = out / "points.json"
+        write_json(points, [part.model_dump(mode="json") for part in request.segmentation_parts])
+        arguments = ["segment", context["views_id"], "--parts", str(points), "--view", str(request.segmentation_view)]
+        names = "agent points on an observed view"
+    else:
+        arguments = ["segment", str(source_glb)]
+        names = "numbered by size; no meaning until an agent looks at the parts"
+    record, folder, receipt = comfy_bridge.run_task(root, out, arguments)
+    shutil.copy2(comfy_bridge.result_file(folder, receipt, "generated.glb"), out / "generated.glb")
+    info = receipt.get("info") or {}
+    warnings = list(record["warnings"])
+    if info.get("unclassified"):
+        warnings.append(f"Segmentation left {info['unclassified']} faces unclassified; inspect part boundaries and names.")
+    return {"backend": backend(request), "learned_inference": bool(request.segmentation_parts), "warnings": warnings,
+            "semantic_names_source": names, "semantic_review": "pending", "unclassified_faces": info.get("unclassified")}
 
 
 def process(root, request, out, source_glb, source_manifest, *, resume=False):
@@ -61,10 +150,8 @@ def process(root, request, out, source_glb, source_manifest, *, resume=False):
         raise ValueError("Local processing requires provider: local")
     root, out, source_glb = Path(root), Path(out), Path(source_glb)
     binding = {"source_sha256": _sha(source_glb), "request": request.model_dump()}
-    if request.operation == "segment":
-        from .local_parts import _context
-
-        context_path, _ = _context(request.segmentation_context, source_glb, root=root)
+    if request.segmentation_parts:
+        context_path, _ = segment_context(root, request.segmentation_context, source_glb)
         binding["context_sha256"] = _sha(context_path)
     digest = hashlib.sha256(json.dumps(binding, sort_keys=True).encode()).hexdigest()
     checkpoint = out / "local-process.json"
@@ -82,30 +169,19 @@ def process(root, request, out, source_glb, source_manifest, *, resume=False):
         if not resume:
             raise ValueError("Local processing already started; use resume-process for this revision")
     record = {
-        "provider": "local", "operation": request.operation, "backend": BACKENDS[request.operation],
+        "provider": "local", "operation": request.operation, "backend": backend(request),
         "binding_sha256": digest, "source_sha256": binding["source_sha256"],
         "credits_consumed": 0, "state": "running", "started_at": now(),
     }
+    out.mkdir(parents=True, exist_ok=True)
     write_json(checkpoint, record)
-    lock_path = root / ".assets" / ".locks" / "trellis.lock"
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
-    from .runtime_execution import legacy_gpu_lock
+    if request.operation == "animate":
+        from .local_motion import generate
 
-    runtime = "local_rig" if request.operation == "rig" else "local_parts"
-    lock = legacy_gpu_lock(root, runtime, lock_path) if request.operation in ("rig", "segment") else nullcontext()
-    with lock:
-        if request.operation == "rig":
-            from .local_rig import generate
-
-            result = generate(root, request, out, source_glb)
-        elif request.operation == "animate":
-            from .local_motion import generate
-
-            result = generate(root, request, out, source_glb)
-        else:
-            from .local_parts import segment
-
-            result = segment(root, request, out, source_glb)
+        result = generate(root, request, out, source_glb)
+    else:
+        result = (rig if request.operation == "rig" else segment)(root, request, out, source_glb)
+        result["bridge"] = comfy_bridge.provenance(read_json(out / comfy_bridge.CHECKPOINT))
     name = result.get("generated_file", "generated.glb")
     if name not in ("generated.glb", "generated.blend") or not (out / name).is_file():
         raise RuntimeError("Local backend did not produce its recorded output")

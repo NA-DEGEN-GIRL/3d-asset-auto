@@ -148,7 +148,7 @@ def resource_guard(root, runtime, command, record_path=None):
               "process_state_scope": "Launching parent; OS controls are inherited when the child starts",
               "child_process_state_verified": False,
               "child_environment": {key: (env or os.environ)[key] for key in (
-                  "CUDA_VISIBLE_DEVICES", "CUDA_DEVICE_ORDER", "TEXT_ENCODER_DEVICE",
+                  "CUDA_VISIBLE_DEVICES", "CUDA_DEVICE_ORDER",
                   "ASSET_AUTO_BLENDER_CPU", "LIBGL_ALWAYS_SOFTWARE", *resources.THREAD_ENV)
                   if key in (env or os.environ)},
               "lease_directory": str(directory) if directory else None,

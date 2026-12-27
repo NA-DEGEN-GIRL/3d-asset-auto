@@ -8,7 +8,7 @@
 uv run --no-sync python -m asset_auto.cli doctor
 ```
 
-기본 구성은 TRELLIS·모델·Blender입니다. Godot·웹은 선택 기능이며, 해당 도구가 없어도 생성과 로컬 PNG 검토는 진행할 수 있습니다. 반대로 TRELLIS가 없거나 이미지 입력이 빠졌다면 기본 새 모델 생성의 차단 요인입니다. 사용자가 명시적으로 선택한 Tripo는 로컬 GPU·모델 없이도 사용할 수 있지만 키·크레딧·Blender가 필요합니다. provider를 자동 전환하거나 Blender 절차적 모델링으로 조용히 대체하지 않습니다.
+기본 구성은 comfy-bridge와 Blender입니다. Godot·웹은 선택 기능이며, 해당 도구가 없어도 생성과 로컬 PNG 검토는 진행할 수 있습니다. 반대로 comfy-bridge가 없거나 이미지 입력이 빠졌다면 기본 새 모델 생성이 막힙니다. 사용자가 명시적으로 선택한 Tripo는 comfy-bridge 없이도 쓸 수 있지만 키·크레딧·Blender가 필요합니다. provider를 자동 전환하거나 Blender 절차적 모델링으로 조용히 대체하지 않습니다.
 
 ## 아이템 클릭 시 Failed to fetch / 사이트 연결 거부
 
@@ -52,17 +52,17 @@ npm --prefix web run build
 
 ## 도구 또는 모델이 없다고 나옴
 
-누락한 구성 요소만 설치합니다. 이름은 `blender`, `godot`, `trellis`, `models` 중 선택합니다. 기본 핵심 구성 전체는 `--only core`이며 인자 없이 실행해도 같습니다:
+`doctor`의 `providers.local`이 false면 `tools.comfy_bridge`와 `tools.blender`에서 빠진 쪽을 봅니다. `comfy-bridge`는 별도 프로그램이라 PATH나 [경로 설정](../INSTALL.md#6-existing-tools-and-configuration)으로 알려 주고, 게이트웨이 연결은 `comfy-bridge doctor --json`으로 확인합니다. Blender는 다음 명령으로 설치합니다:
 
 ```sh
 uv run --no-sync python scripts/bootstrap.py --only blender
 ```
 
-기존 설치를 쓰려면 [경로 설정](../INSTALL.md#6-existing-tools-and-configuration)을 확인합니다. 기본 설치는 TRELLIS가 true여야 하고 Godot는 false여도 됩니다. 명시적 Tripo 전용 설치에는 TRELLIS가 필요하지 않습니다. 파일 발견은 실행 성공을 뜻하지 않으므로 실제 생성으로 마무리합니다.
+`providers.trellis`, `models.missing`, Godot는 비어 있어도 됩니다. 명시적 Tripo 전용 설치에는 `comfy-bridge`가 필요하지 않습니다. 파일 발견은 실행 성공을 뜻하지 않으므로 실제 생성으로 마무리합니다.
 
 ## 참조 이미지가 필요하다는 오류 / 기존 절차적 요청
 
-provider를 생략하면 `local`, 즉 comfy-bridge의 TRELLIS.2입니다. 이미지를 준비해 `image` 경로를 넣거나 여러 방향이면 `views`를 넣습니다. 게이트웨이가 없는 호스트는 `provider: "trellis"`를 명시합니다. 이미지와 `provider: "procedural"` 또는 `"import"`를 섞은 요청은 거절됩니다. 사용자가 명시적으로 절차적 생성을 요청한 경우만 `provider: "procedural"`과 recipe를 사용합니다. 저장된 기존 revision은 provider를 포함하므로 기존 모델 수정에는 이 기본값 변경이 영향을 주지 않습니다.
+provider를 생략하면 `local`, 즉 comfy-bridge의 TRELLIS.2입니다. 이미지를 준비해 `image` 경로를 넣거나 여러 방향이면 `views`를 넣습니다. 이미지와 `provider: "procedural"` 또는 `"import"`를 섞은 요청은 거절됩니다. 사용자가 명시적으로 절차적 생성을 요청한 경우만 `provider: "procedural"`과 recipe를 사용합니다. 저장된 기존 revision은 provider를 포함하므로 기존 모델 수정에는 이 기본값 변경이 영향을 주지 않습니다.
 
 ## 다운로드 403 / checksum mismatch
 
@@ -76,9 +76,9 @@ GitHub API의 익명 호출 한도라면 제한이 풀린 뒤 다시 시도하�
 uv run --no-sync python -m asset_auto.cli job JOB_ID
 ```
 
-`submitted`는 시작 응답입니다. 실제 상태와 오류는 `.assets/jobs/JOB_ID/job.json`, `worker.log`에 있습니다. revision 폴더의 `trellis.log`, `blender.log`도 확인합니다. `running` 중 GPU lock 대기일 수 있으므로 같은 작업을 중복 제출하지 않습니다. 완료 manifest가 없는 폴더는 라이브러리에 표시되지 않습니다.
+`submitted`는 시작 응답입니다. 실제 상태와 오류는 `.assets/jobs/JOB_ID/job.json`, `worker.log`에 있습니다. revision 폴더의 `comfy-bridge.json`, `blender.log`도 확인합니다. `running` 중 게이트웨이나 Blender 차례를 기다릴 수 있으므로 같은 작업을 중복 제출하지 않습니다. 완료 manifest가 없는 폴더는 라이브러리에 표시되지 않습니다.
 
-`interrupted`는 worker가 사라진 상태이며 자동 재개되지 않습니다. TRELLIS는 로그를 읽고 원인을 해결한 뒤 의도적으로 새 작업을 제출합니다. GPU 메모리가 부족하면 다른 GPU 작업과 사용량을 확인하고 처음 검증은 resolution 512로 진행합니다. 모든 하드웨어에 성공을 보장하는 설정은 아닙니다.
+`interrupted`는 worker가 사라진 상태이며 자동 재개되지 않습니다. bridge 작업은 게이트웨이에서 계속 진행될 수 있으므로 새로 제출하지 말고 `resume-generate`·`resume-process`·`resume-motion`으로 기록된 ID를 이어받습니다.
 
 Tripo 작업은 로컬 중단 뒤에도 원격 서버에서 계속될 수 있습니다. `tripo.json`에 알려진 task가 있으면 `resume-tripo ASSET_ID REVISION --async`로 이어갑니다. 제출 결과가 불명확하고 task ID가 없으면 대시보드에서 먼저 확인하고, `generate`를 반복하지 않습니다. 자세한 절차는 [Tripo 중단과 복구](TRIPO.md#중단과-복구)를 참고합니다.
 
@@ -98,11 +98,13 @@ Tripo 작업은 로컬 중단 뒤에도 원격 서버에서 계속될 수 있습
 
 부모 `revision`이 완료되었는지와 요청이 정확한 모델을 가리키는지 확인합니다. 기본 `process`는 로컬이며 리깅·분리는 정적 부모, 이족 프리셋은 리그가 있는 부모를 사용합니다. 로컬 animate는 외부 import 리그도 사용할 수 있습니다. 리그 없는 object 동작이나 사용자 모션은 `blender-edit`를 사용합니다. Tripo를 명시한 animate에만 그 provider의 `rig_task_id`가 필요합니다.
 
-로컬 모델이 없다면 [필요한 backend 설치](../INSTALL.md#local-postprocessing-on-demand)를 진행합니다. `doctor`의 준비 상태와 Linux/WSL의 CUDA·배포판을 확인하며, 설치 실패를 API 키 요청이나 Tripo 자동 전환으로 처리하지 않습니다. 설치 marker는 실제 모델 품질을 증명하지 않습니다.
+리깅·분리·동작 추론은 comfy-bridge가 합니다. 실패하면 revision의 `comfy-bridge.json`에서 상태와 작업 ID를 보고 `comfy-bridge status ID`로 원인을 확인합니다. `submission_unknown`이면 다시 보내지 말고 `resume-process`나 `resume-motion`으로 이어받습니다. bridge가 없거나 게이트웨이가 꺼져 있어도 이 PC에 모델을 설치하거나 Tripo로 자동 전환하지 않습니다.
+
+옮긴 동작이 이상하면 단계별로 봅니다. 등이 펴지거나 고개가 숙여졌다면 `keep_posture`, 엉뚱한 방향을 보면 `forward_axis`와 `start_heading_degrees`, 팔다리가 바뀌었다면 `bone_map`을 확인합니다. 영상 자체에서 팔다리가 가려졌다면 옮기는 설정으로는 고쳐지지 않습니다. [사람 동작 만들기](MOTION.md)
 
 알 수 없는 뼈 이름은 LLM이 실제 위치와 부모 계층에서 `bone_map`을 정합니다. 로컬 동작은 하나의 armature, 유효한 가중치, 양수·균일 armature 스케일을 요구합니다. `walk`·`run`은 양쪽 thigh→shin→foot, `idle`은 chest가 필요합니다. 리그 번호를 의미 이름으로 추측하거나 일반 뼈를 새로 만들어 오류를 숨기지 않습니다.
 
-로컬 분리의 context는 정확한 원본과 12뷰 파일 해시를 포함합니다. 원본/파일이 바뀌면 다시 `prepare-segment`를 실행합니다. LLM이 선택한 뷰의 실제 픽셀을 관찰해 점을 지정하며 사용자에게 수동 마스크 작성을 요구하지 않습니다. 분류되지 않은 면은 보존하고 실제 결과를 검토합니다. 예산 초과는 원본을 자동 감면해 없애지 않습니다. 추론이 완료되어도 부품 누락·오분류가 있으면 의미 품질 검토는 실패로 남깁니다.
+로컬 분리의 context는 정확한 원본과 12뷰 파일 해시를 포함합니다. 원본/파일이 바뀌면 다시 `prepare-segment`를 실행합니다. LLM이 선택한 뷰의 실제 픽셀을 관찰해 점을 지정하며 사용자에게 수동 마스크 작성을 요구하지 않습니다. `point is on the context background` 오류는 점이 모델 밖에 찍혔다는 뜻입니다. 분류되지 않은 면은 보존하고 실제 결과를 검토합니다. 예산 초과는 원본을 자동 감면해 없애지 않습니다. 추론이 완료되어도 부품 누락·오분류가 있으면 의미 품질 검토는 실패로 남깁니다.
 
 Tripo 리깅 가능 검사에서 거절되면 실제 정면과 `rig_forward_axis`부터 확인합니다. 기본 +Z는 런타임 기준이며 외부 파일의 방향을 보장하지 않습니다. provider +X 입력 변환은 Tripo 어댑터에서만 수행합니다. 중단된 후처리는 `resume-process ASSET_ID REVISION --async`로 저장된 **미완료 자식**을 이어가며, 원격 제출이 불명확한 경우에는 자동 재시도하지 않습니다. [후처리 복구](CHARACTERS.md#기록과-복구)를 참고합니다.
 

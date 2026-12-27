@@ -162,7 +162,7 @@ def test_cross_checkout_gpu_lease_waits_for_other_checkout(host, monkeypatch):
     first = execution.resource_guard(first_root, "trellis", ["first-worker"])
     first_launch = first.__enter__()
     state = clock(monkeypatch, lambda: first.__exit__(None, None, None))
-    with execution.resource_guard(second_root, "local_parts", ["second-worker"]) as second:
+    with execution.resource_guard(second_root, "trellis", ["second-worker"]) as second:
         assert second["report"]["lease_directory"] == first_launch["report"]["lease_directory"]
         assert first_launch["report"]["state"] == "completed"
     assert state["sleeps"] == [0.1]

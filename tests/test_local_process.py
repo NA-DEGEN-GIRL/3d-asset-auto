@@ -2,18 +2,16 @@
 
 import hashlib
 import json
-import os
 import socket
 import struct
-import subprocess
 import sys
-import venv
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError
 
-from asset_auto import cli, jobs, pipeline, tripo, tripo_process
+from asset_auto import cli, comfy_bridge, jobs, local_process, pipeline, tripo, tripo_process
 from asset_auto.models import AssetSpec, PostprocessRequest
 from asset_auto.store import Store, read_json, write_json
 
@@ -48,9 +46,7 @@ def request_payload(operation="rig", **changes):
 def local_source(tmp_path):
     directory = tmp_path / ".assets/local-character/r-source"
     directory.mkdir(parents=True)
-    document = json.dumps({"asset": {"version": "2.0"}}).encode()
-    document += b" " * (-len(document) % 4)
-    raw = struct.pack("<4sII", b"glTF", 2, 20 + len(document)) + struct.pack("<I4s", len(document), b"JSON") + document
+    raw = glb({"asset": {"version": "2.0"}})
     (directory / "asset.glb").write_bytes(raw)
     (directory / "source.blend").write_bytes(b"original-local-source")
     manifest = {
@@ -63,20 +59,87 @@ def local_source(tmp_path):
     return directory, manifest
 
 
-def prepared_context(tmp_path, source):
-    context = tmp_path / ".work/parts/context.json"
-    context.parent.mkdir(parents=True, exist_ok=True)
-    names = ["canonical.npz", "prepared.blend", "meta.json"]
-    names.extend(f"{prefix}_{view:04d}.{extension}" for view in range(12)
-                 for prefix, extension in (("color", "png"), ("normal", "png"), ("depth", "exr")))
-    for name in names:
-        (context.parent / name).write_bytes(b"context-contract-fixture-only")
-    write_json(context.parent / "meta.json", {"resolution": 1024, "transforms": [[1, 0, 0, 0] * 4] * 12})
-    files = {name: {"bytes": (context.parent / name).stat().st_size,
-                    "sha256": hashlib.sha256((context.parent / name).read_bytes()).hexdigest()} for name in names}
-    write_json(context, {"schema": "asset-auto-geosam2-context-v1",
-                         "source_sha256": hashlib.sha256(source.read_bytes()).hexdigest(), "files": files})
-    return context
+RIGGED = b"a rigged file from the mock bridge"
+
+
+class MockBridge:
+    """Stands in for the installed CLI; every task succeeds unless told otherwise."""
+
+    def __init__(self, *, submit_code=0, fetch="ok"):
+        self.calls, self.submit_code, self.fetch, self.tasks = [], submit_code, fetch, {}
+
+    def __call__(self, root, arguments, *, timeout):
+        self.calls.append([str(value) for value in arguments])
+        if arguments[0] == "version":
+            return {"ok": True, "data": {"version": "9.9.9", "revision": "mock"}}, 0
+        if arguments[0] != "fetch":
+            request_id = arguments[arguments.index("--request-id") + 1]
+            self.tasks[request_id] = (arguments[0], list(arguments))
+            if self.submit_code:
+                return None, self.submit_code
+            return {"ok": True, "data": {"id": request_id}}, 0
+        if self.fetch != "ok":
+            return {"ok": False, "error": {"code": self.fetch, "message": "x"}}, 4
+        task, given = self.tasks[arguments[1]]
+        folder = Path(arguments[arguments.index("--out") + 1]) / arguments[1]
+        folder.mkdir(parents=True, exist_ok=True)
+        info = {"engine": "mock-" + task, "warnings": []}
+        if task == "rig":
+            files = {"rigged.glb": RIGGED}
+        elif task == "views":
+            files = {f"color_{view:04d}.png": b"picture %d" % view for view in range(12)}
+        else:
+            files = {"generated.glb": b"parts from the mock bridge", "part-001.glb": b"one"}
+            info.update(parts={"part_01": {"filename": "part-001.glb", "faces": 7}},
+                        unclassified=3 if "--parts" in given else 0)
+        for name, data in files.items():
+            (folder / name).write_bytes(data)
+        listing = [{"filename": name, "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)}
+                   for name, data in files.items()]
+        write_json(folder / "receipt.json", {"id": arguments[1], "task": task, "status": "completed", "started": 1.0,
+                                             "finished": 3.5, "worker": {"name": "PRIVATE-GPU-NAME"}, "files": listing, "info": info})
+        return {"ok": True, "data": {"id": arguments[1], "folder": str(folder)}}, 0
+
+    def submissions(self):
+        return [call for call in self.calls if call[0] not in ("version", "fetch")]
+
+
+@pytest.fixture
+def bridge(monkeypatch):
+    mock = MockBridge()
+    monkeypatch.setattr(comfy_bridge, "cli", lambda root: "comfy-bridge")
+    monkeypatch.setattr(comfy_bridge, "run_cli", mock)
+    monkeypatch.setattr(pipeline, "executable", lambda *args: "test-blender")
+    return mock
+
+
+def prepared_request(tmp_path, local_source, operation):
+    """For "segment" this needs the bridge fixture, which renders the pictures."""
+    payload = request_payload(operation)
+    if operation == "segment":
+        context = pipeline.prepare_segmentation(tmp_path, "local-character", "r-source")
+        payload["segmentation_context"] = context["context"]
+    if operation == "animate":
+        directory, manifest = local_source
+        manifest["inspection"]["rigging"] = {"armatures": [{"name": "ImportedRig", "bones": 32}]}
+        write_json(directory / "manifest.json", manifest)
+    return PostprocessRequest.model_validate(payload)
+
+
+def mock_presets(monkeypatch, calls):
+    from asset_auto import local_motion
+
+    def generate(root, request, out, source):
+        calls.append(request.operation)
+        (out / "generated.glb").write_bytes(source.read_bytes())
+        result = {"provider": "local", "backend": "mock-presets", "generated_file": "generated.glb",
+                  "bone_map": MOCK_BONE_MAP, "authored_frames": 25, "ground_checks": {
+                      "scope": "generated.glb mock stage", "samples": 49,
+                      "below_floor_samples": 0, "maximum_penetration_m": 0}}
+        write_json(out / "local-motion.json", result)
+        return result
+
+    monkeypatch.setattr(local_motion, "generate", generate)
 
 
 @pytest.mark.parametrize("operation", ["rig", "animate", "segment"])
@@ -87,11 +150,13 @@ def test_all_generic_postprocessing_defaults_to_local_even_when_key_exists(opera
 
 
 @pytest.mark.parametrize("missing", ["segmentation_context", "segmentation_parts"])
-def test_local_segmentation_requires_prepared_context_and_observed_prompts(missing):
+def test_named_parts_need_pictures_and_points_and_neither_means_split_by_shape(missing):
     payload = request_payload("segment")
     payload.pop(missing)
     with pytest.raises(ValidationError, match="prepare-segment"):
         PostprocessRequest.model_validate(payload)
+    payload = {key: value for key, value in payload.items() if not key.startswith("segmentation_")}
+    assert local_process.backend(PostprocessRequest.model_validate(payload)) == "cpu_shape"
 
 
 @pytest.mark.parametrize("changes", [
@@ -228,152 +293,19 @@ def test_modified_local_source_is_rejected_without_allocating_a_revision(tmp_pat
         pipeline.postprocess(tmp_path, PostprocessRequest.model_validate(request_payload()))
 
 
-@pytest.mark.parametrize("missing", ["canonical.npz", "prepared.blend", "meta.json"])
-def test_local_segmentation_rejects_incomplete_prepared_context(tmp_path, local_source, missing):
-    from asset_auto import local_parts
-
-    source = local_source[0] / "asset.glb"
-    context = prepared_context(tmp_path, source)
-    (context.parent / missing).unlink()
-    with pytest.raises(ValueError, match="changed or is incomplete"):
-        local_parts._context(context, source)
-
-
-def test_local_segmentation_context_is_bound_to_exact_source_before_runtime_access(tmp_path, local_source, monkeypatch):
-    from asset_auto import local_parts
-
-    context = tmp_path / ".work/parts/context.json"
-    write_json(context, {"schema": "asset-auto-geosam2-context-v1", "source_sha256": "0" * 64})
-
-    def denied(*args, **kwargs):
-        raise AssertionError("Mismatched context must be rejected before checking or running inference")
-
-    monkeypatch.setattr(local_parts, "installed", denied)
-    request = PostprocessRequest.model_validate(request_payload("segment", segmentation_context=str(context)))
-    with pytest.raises(ValueError, match="exact source GLB"):
-        local_parts.segment(tmp_path, request, tmp_path / "new-revision", local_source[0] / "asset.glb")
-    assert not (tmp_path / "new-revision").exists()
-
-
-@pytest.mark.skipif(os.name == "nt", reason="POSIX virtualenv interpreter symlink regression")
-def test_local_segmentation_child_preserves_virtualenv_packages(tmp_path, local_source, monkeypatch):
-    from asset_auto import local_parts
-
-    source = local_source[0] / "asset.glb"
-    context = prepared_context(tmp_path, source)
-    runtime = tmp_path / ".runtime/local-parts"
-    environment = runtime / ".venv"
-    venv.EnvBuilder(with_pip=False, symlinks=True).create(environment)
-    assert (environment / "bin/python").is_symlink()
-    site_packages = next(environment.glob("lib/python*/site-packages"))
-    (site_packages / "parts_venv_probe.py").write_text("VALUE = 'isolated-parts-environment'\n", encoding="utf-8")
-    checkpoint = runtime / local_parts.MODEL_NAME
-    checkpoint.write_bytes(b"installation-dispatch-fixture-only")
-    monkeypatch.setattr(local_parts, "MODEL_SHA256", local_parts.sha256(checkpoint))
-    monkeypatch.setattr(local_parts, "installed", lambda root: {})
-    probe = tmp_path / "probe.py"
-    probe.write_text(
-        "import json, sys\nfrom pathlib import Path\nimport parts_venv_probe\n"
-        "request = json.loads(Path(sys.argv[1]).read_text())\n"
-        "report = {'binding_sha256': request['binding_sha256'], 'parts': [],\n"
-        "          'prefix': sys.prefix, 'marker': parts_venv_probe.VALUE}\n"
-        "(Path(request['output']) / 'inference-report.json').write_text(json.dumps(report))\n",
-        encoding="utf-8",
-    )
-    actual_run = subprocess.run
-
-    def run_probe(command, **kwargs):
-        # Run the dispatched interpreter; replace only learned inference with a venv-only import.
-        return actual_run([command[0], "-I", str(probe), *command[2:]], **kwargs)
-
-    monkeypatch.setattr(local_parts.subprocess, "run", run_probe)
-    request = PostprocessRequest.model_validate(request_payload("segment", segmentation_context=str(context)))
-    output = tmp_path / "new-revision"
-    # An empty mask ends the probe before Blender processing, after the real child completed.
-    with pytest.raises(ValueError, match="found no supported faces"):
-        local_parts.segment(tmp_path, request, output, source)
-    report = read_json(output / "inference-report.json")
-    assert report["prefix"] == str(environment)
-    assert report["marker"] == "isolated-parts-environment"
-
-
-@pytest.mark.parametrize("name", ["canonical.npz", "prepared.blend", "color_0000.png", "normal_0005.png", "depth_0011.exr"])
-def test_prepared_context_rejects_changed_geometry_or_observed_view_bytes(tmp_path, local_source, name):
-    from asset_auto import local_parts
-
-    source = local_source[0] / "asset.glb"
-    context = prepared_context(tmp_path, source)
-    file = context.parent / name
-    raw = file.read_bytes()
-    file.write_bytes(b"!" + raw[1:])
-    with pytest.raises(ValueError, match="changed or is incomplete"):
-        local_parts._context(context, source)
-
-
-def test_existing_local_context_reuses_read_only_without_blender(tmp_path, local_source, monkeypatch):
-    from asset_auto import local_parts
-
-    source = local_source[0] / "asset.glb"
-    context = prepared_context(tmp_path, source)
-
-    def denied(*args, **kwargs):
-        raise AssertionError("Reusing an existing context must not rerender or start inference")
-
-    monkeypatch.setattr(local_parts, "_blender", denied)
-    before = {path: path.read_bytes() for path in context.parent.iterdir()}
-    result = local_parts.prepare(tmp_path, source, context.parent)
-    assert result["context"] == str(context.resolve())
-    assert {path: path.read_bytes() for path in context.parent.iterdir()} == before
-
-
-def prepared_request(tmp_path, local_source, operation):
-    payload = request_payload(operation)
-    if operation == "segment":
-        source = local_source[0] / "asset.glb"
-        context = prepared_context(tmp_path, source)
-        payload["segmentation_context"] = str(context)
-    if operation == "animate":
-        directory, manifest = local_source
-        manifest["inspection"]["rigging"] = {"armatures": [{"name": "ImportedRig", "bones": 32}]}
-        write_json(directory / "manifest.json", manifest)
-    return PostprocessRequest.model_validate(payload)
-
-
-def install_mock_local_backend(monkeypatch, operation, calls, *, native=False):
-    from asset_auto import local_motion, local_parts, local_rig
-
-    def backend(root, request, out, source):
-        calls.append((request.operation, source, out))
-        out.mkdir(parents=True, exist_ok=True)
-        name = "generated.blend" if native else "generated.glb"
-        (out / name).write_bytes(b"mock-native-blend" if native else source.read_bytes())
-        result = {"provider": "local", "backend": "mock-worker-for-dispatch-test", "generated_file": name}
-        if operation == "animate":
-            result.update(bone_map=MOCK_BONE_MAP, authored_frames=25, ground_checks={
-                "scope": "generated.glb mock stage", "samples": 49,
-                "below_floor_samples": 0, "maximum_penetration_m": 0,
-            })
-            write_json(out / "local-motion.json", result)
-        return result
-
-    module, function = {
-        "rig": (local_rig, "generate"), "animate": (local_motion, "generate"), "segment": (local_parts, "segment"),
-    }[operation]
-    monkeypatch.setattr(module, function, backend)
-
-
 @pytest.mark.parametrize("operation", ["rig", "animate", "segment"])
-def test_generic_pipeline_plan_is_local_and_read_only_without_credentials(tmp_path, local_source, monkeypatch, operation):
+def test_generic_pipeline_plan_is_local_and_read_only_without_credentials(tmp_path, local_source, bridge, monkeypatch, operation):
     from asset_auto import settings
 
     request = prepared_request(tmp_path, local_source, operation)
     monkeypatch.setattr(settings, "executable", lambda *args: "test-blender")
-    before = set(tmp_path.rglob("*"))
+    before, submitted = set(tmp_path.rglob("*")), len(bridge.submissions())
     result = pipeline.postprocess_plan(tmp_path, request)
+    assert len(bridge.submissions()) == submitted
     assert result["provider"] == "local"
     assert result["estimated_credits"] == 0
     assert result["paid"] is False
-    assert result["inference_network_required"] is False
+    assert ("sends_input_to" in result) is (operation != "animate")
     assert result["source_sha256"] == local_source[1]["files"]["asset.glb"]["sha256"]
     assert set(tmp_path.rglob("*")) == before
 
@@ -394,13 +326,12 @@ def test_local_animation_rejects_static_source_before_any_model_runs(tmp_path, l
 
 
 @pytest.mark.parametrize("operation", ["rig", "animate", "segment"])
-def test_local_pipeline_keeps_parent_and_records_local_provenance(tmp_path, local_source, monkeypatch, operation):
+def test_local_pipeline_keeps_parent_and_records_local_provenance(tmp_path, local_source, bridge, monkeypatch, operation):
     request = prepared_request(tmp_path, local_source, operation)
     directory, parent = local_source
     original = {path.name: path.read_bytes() for path in directory.iterdir()}
-    backend_calls, worker_calls = [], []
-    install_mock_local_backend(monkeypatch, operation, backend_calls, native=operation == "rig")
-    monkeypatch.setattr(pipeline, "executable", lambda *args: "test-blender")
+    preset_calls, worker_calls, prepared = [], [], len(bridge.submissions())
+    mock_presets(monkeypatch, preset_calls)
 
     def worker(root, worker_request, out):
         worker_calls.append(worker_request)
@@ -434,7 +365,10 @@ def test_local_pipeline_keeps_parent_and_records_local_provenance(tmp_path, loca
     monkeypatch.setattr(pipeline, "blender", worker)
     recovery = []
     result = pipeline.postprocess(tmp_path, request, on_revision=recovery.append)
-    assert len(backend_calls) == len(worker_calls) == 1
+    assert len(worker_calls) == 1
+    submitted = bridge.submissions()[prepared:]
+    assert [call[0] for call in submitted] == ([] if operation == "animate" else [operation])
+    assert preset_calls == (["animate"] if operation == "animate" else [])
     assert result["revision"] != parent["revision"]
     assert result["parent"] == parent["revision"]
     assert result["local_processing"]["provider"] == "local"
@@ -443,10 +377,13 @@ def test_local_pipeline_keeps_parent_and_records_local_provenance(tmp_path, loca
     assert result["visual_review"] == "pending"
     assert recovery[0]["operation"] == "resume-process"
     assert {path.name: path.read_bytes() for path in directory.iterdir()} == original
+    if operation != "animate":
+        assert result["local_processing"]["bridge"]["request_id"] in bridge.tasks
+        assert "PRIVATE-GPU-NAME" not in json.dumps(result)
     if operation == "segment":
         assert result["inspection"]["segmentation"]["semantic_review"] == "pending"
-    if operation == "rig":
-        assert worker_calls[0]["source"].endswith("generated.blend")
+        # The pictures' own job ID goes to the bridge, not the model file again.
+        assert submitted[0][1] in bridge.tasks and "3 faces unclassified" in str(result["local_processing"]["warnings"])
     if operation == "animate":
         processing = result["local_processing"]
         final_checks = result["inspection"]["animation_quality"]["dense_ground_checks"]
@@ -467,22 +404,21 @@ def test_local_pipeline_keeps_parent_and_records_local_provenance(tmp_path, loca
             assert saved["ground_checks"] == final_checks
             assert saved["generated_ground_checks"] == generated_checks
     assert pipeline.resume_postprocess(tmp_path, request.asset_id, result["revision"]) == result
-    assert len(backend_calls) == len(worker_calls) == 1
+    assert len(worker_calls) == 1 and bridge.submissions()[prepared:] == submitted
 
 
 @pytest.mark.parametrize("operation", ["rig", "animate", "segment"])
-def test_cached_local_output_resumes_without_running_backend_again(tmp_path, local_source, monkeypatch, operation):
-    from asset_auto import local_process
-
+def test_cached_local_output_resumes_without_running_backend_again(tmp_path, local_source, bridge, monkeypatch, operation):
     request = prepared_request(tmp_path, local_source, operation)
     calls = []
-    install_mock_local_backend(monkeypatch, operation, calls)
+    mock_presets(monkeypatch, calls)
     directory, manifest = local_source
     out = tmp_path / "new-revision"
     result = local_process.process(tmp_path, request, out, directory / "asset.glb", manifest)
     recovered = local_process.process(tmp_path, request, out, directory / "asset.glb", manifest, resume=True)
     assert recovered == result
-    assert len(calls) == 1
+    assert len(calls) == (operation == "animate")
+    assert len([call for call in bridge.submissions() if call[0] == operation]) == (operation != "animate")
 
 
 def test_local_animation_cannot_complete_from_generation_checks_without_final_delivery_checks(
@@ -490,7 +426,7 @@ def test_local_animation_cannot_complete_from_generation_checks_without_final_de
 ):
     request = prepared_request(tmp_path, local_source, "animate")
     calls = []
-    install_mock_local_backend(monkeypatch, "animate", calls)
+    mock_presets(monkeypatch, calls)
     monkeypatch.setattr(pipeline, "executable", lambda *args: "test-blender")
 
     def worker_without_dense_result(root, worker_request, out):
@@ -512,12 +448,8 @@ def test_local_animation_cannot_complete_from_generation_checks_without_final_de
 
 
 @pytest.mark.parametrize("mutation", ["source", "request", "output", "context"])
-def test_local_recovery_rejects_changed_bound_input_or_output(tmp_path, local_source, monkeypatch, mutation):
-    from asset_auto import local_process
-
+def test_local_recovery_rejects_changed_bound_input_or_output(tmp_path, local_source, bridge, mutation):
     request = prepared_request(tmp_path, local_source, "segment")
-    calls = []
-    install_mock_local_backend(monkeypatch, "segment", calls)
     directory, manifest = local_source
     source, out = directory / "asset.glb", tmp_path / "new-revision"
     local_process.process(tmp_path, request, out, source, manifest)
@@ -526,134 +458,125 @@ def test_local_recovery_rejects_changed_bound_input_or_output(tmp_path, local_so
     elif mutation == "request":
         request = request.model_copy(update={"segmentation_view": 1})
     elif mutation == "context":
-        context = tmp_path / ".work/parts/context.json"
+        context = Path(request.segmentation_context)
         write_json(context, read_json(context) | {"changed": True})
     else:
         (out / "generated.glb").write_bytes(b"changed-output")
     with pytest.raises(ValueError, match="changed|does not match"):
         local_process.process(tmp_path, request, out, source, manifest, resume=True)
-    assert len(calls) == 1
+    assert [call[0] for call in bridge.submissions()] == ["views", "segment"]
 
 
-def test_unavailable_local_backend_fails_without_falling_back_to_paid_provider(tmp_path, local_source, monkeypatch):
-    from asset_auto import local_rig
-
-    calls = []
-
-    def unavailable(*args, **kwargs):
-        calls.append("local")
-        raise FileNotFoundError("test local rig model unavailable")
-
-    monkeypatch.setattr(local_rig, "generate", unavailable)
-    monkeypatch.setattr(pipeline, "executable", lambda *args: "test-blender")
-    with pytest.raises(RuntimeError, match="local rig model unavailable"):
-        pipeline.postprocess(tmp_path, PostprocessRequest.model_validate(request_payload()))
-    assert calls == ["local"]
-    assert len(Store(tmp_path).list()) == 1
+def test_relative_segmentation_context_uses_runtime_root_from_another_project(tmp_path, local_source, bridge, monkeypatch):
+    request = prepared_request(tmp_path, local_source, "segment")
+    absolute = Path(request.segmentation_context)
+    request = request.model_copy(update={"segmentation_context": absolute.relative_to(tmp_path).as_posix()})
+    other_project = tmp_path / "other-project"
+    other_project.mkdir()
+    monkeypatch.chdir(other_project)
+    assert pipeline.postprocess_plan(tmp_path, request)["context"] == str(absolute)
+    directory, manifest = local_source
+    processed = local_process.process(tmp_path, request, tmp_path / "new-revision", directory / "asset.glb", manifest)
+    assert processed["provider"] == "local" and len(bridge.submissions()) == 2
 
 
-def test_prepare_segmentation_writes_context_outside_completed_asset(tmp_path, local_source, monkeypatch):
-    from asset_auto import local_parts
-
+def test_prepared_pictures_stay_outside_the_asset_and_bind_the_points(tmp_path, local_source, bridge):
     directory, _ = local_source
     original = {path.name: path.read_bytes() for path in directory.iterdir()}
-    calls = []
-
-    def prepare(root, source, out):
-        calls.append((source, out))
-        assert out.is_relative_to(tmp_path / ".work/segment-contexts")
-        write_json(out / "context.json", {"source_sha256": hashlib.sha256(source.read_bytes()).hexdigest()})
-        return {"context": str(out / "context.json"), "views": []}
-
-    monkeypatch.setattr(local_parts, "prepare", prepare)
-    monkeypatch.setattr(pipeline, "executable", lambda *args: "test-blender")
     result = pipeline.prepare_segmentation(tmp_path, "local-character", "r-source")
-    assert result["source_asset_id"] == "local-character"
-    assert result["source_revision"] == "r-source"
-    assert len(calls) == 1
+    context = Path(result["context"])
+    assert context.is_relative_to(tmp_path / ".work/segment-contexts")
+    assert len(result["images"]) == 12 and all(Path(image).is_file() for image in result["images"])
     assert {path.name: path.read_bytes() for path in directory.iterdir()} == original
     assert len(Store(tmp_path).list()) == 1
+    source = directory / "asset.glb"
+    assert local_process.segment_context(tmp_path, context.parent, source)[1]["views_id"] in bridge.tasks
+    Path(result["images"][4]).write_bytes(b"another picture")
+    with pytest.raises(ValueError, match="picture changed"):
+        local_process.segment_context(tmp_path, context, source)
+    source.write_bytes(source.read_bytes() + b"    ")
+    with pytest.raises(ValueError, match="exact source GLB"):
+        local_process.segment_context(tmp_path, context, source)
 
 
-def test_prepare_segmentation_rejects_rigged_source_before_rendering(tmp_path, local_source, monkeypatch):
-    from asset_auto import local_parts
-
+def test_prepare_segmentation_rejects_rigged_source_before_rendering(tmp_path, local_source, bridge):
     prepared_request(tmp_path, local_source, "animate")
-
-    def denied(*args, **kwargs):
-        raise AssertionError("Rigged input must be rejected before preparing static segmentation context")
-
-    monkeypatch.setattr(local_parts, "prepare", denied)
     with pytest.raises(ValueError, match="static revision"):
         pipeline.prepare_segmentation(tmp_path, "local-character", "r-source")
+    assert bridge.calls == []
 
 
-def test_local_backend_metadata_cannot_replace_caller_integrity_bindings(tmp_path, local_source, monkeypatch):
-    from asset_auto import local_process, local_rig
+def test_split_by_shape_sends_the_model_and_no_points(tmp_path, local_source, bridge):
+    request = PostprocessRequest(asset_id="local-character", revision="r-source", operation="segment")
+    directory, manifest = local_source
+    result = local_process.process(tmp_path, request, tmp_path / "new-revision", directory / "asset.glb", manifest)
+    assert result["backend"] == "cpu_shape" and result["learned_inference"] is False
+    assert bridge.submissions()[0][:2] == ["segment", str(directory / "asset.glb")]
+    assert "--parts" not in bridge.submissions()[0]
 
+
+def glb(document):
+    data = json.dumps(document).encode()
+    data += b" " * (-len(data) % 4)
+    return struct.pack("<4sII", b"glTF", 2, 20 + len(data)) + struct.pack("<I4s", len(data), b"JSON") + data
+
+
+@pytest.mark.parametrize("objects", [1, 3])
+def test_rigging_several_objects_sends_a_joined_copy_and_returns_to_the_originals(
+        tmp_path, local_source, bridge, monkeypatch, objects):
+    directory, manifest = local_source
+    source, out, actions = directory / "asset.glb", tmp_path / "new-revision", []
+    # Two objects may share one mesh, so the objects count and not the meshes.
+    source.write_bytes(glb({"asset": {"version": "2.0"}, "meshes": [{}], "nodes": [{}] + [{"mesh": 0}] * objects}))
+
+    def worker(root, folder, action, **files):
+        actions.append((action, files["source"]))
+        files["output"].write_bytes(b"joined copy" if action == "join" else b"original objects with weights")
+
+    monkeypatch.setattr(local_process, "_rig_parts", worker)
+    request = PostprocessRequest.model_validate(request_payload())
+    result = local_process.process(tmp_path, request, out, source, manifest)
+    assert local_process.mesh_objects(source) == objects
+    sent = bridge.submissions()[0][1]
+    if objects == 1:
+        assert actions == [] and sent == str(source) and result["generated_file"] == "generated.glb"
+    else:
+        assert actions == [("join", source), ("restore", directory / "source.blend")]
+        assert sent == str(out / "rig-input.glb")
+        assert (result["generated_file"], result["rigged_as_one_mesh"]) == ("generated.blend", objects)
+
+
+def test_unanswered_submission_is_continued_by_its_id_and_never_sent_twice(tmp_path, local_source, bridge):
+    request = PostprocessRequest.model_validate(request_payload())
+    bridge.submit_code = 4
+    with pytest.raises(RuntimeError, match="resume-process queries the recorded ID") as failure:
+        pipeline.postprocess(tmp_path, request)
+    revision = str(failure.value).rsplit("revision=", 1)[1].rstrip(")")
+    out = tmp_path / ".assets/local-character" / revision
+    assert not (out / "manifest.json").exists() and len(Store(tmp_path).list()) == 1
+    directory, manifest = local_source
+    result = local_process.process(tmp_path, request, out, directory / "asset.glb", manifest, resume=True)
+    assert (out / "generated.glb").read_bytes() == RIGGED and result["state"] == "generated"
+    assert len(bridge.submissions()) == 1
+
+
+def test_missing_bridge_fails_without_falling_back_to_the_paid_provider(tmp_path, local_source, bridge, monkeypatch):
+    monkeypatch.setattr(comfy_bridge, "capability", lambda root: {"available": False, "reason": "comfy-bridge unavailable"})
+    with pytest.raises(RuntimeError, match="comfy-bridge unavailable"):
+        pipeline.postprocess(tmp_path, PostprocessRequest.model_validate(request_payload()))
+    assert bridge.submissions() == [] and len(Store(tmp_path).list()) == 1
+
+
+def test_step_result_cannot_replace_the_callers_integrity_bindings(tmp_path, local_source, bridge, monkeypatch):
     request = PostprocessRequest.model_validate(request_payload())
     directory, manifest = local_source
     source, out = directory / "asset.glb", tmp_path / "new-revision"
-    expected_source = hashlib.sha256(source.read_bytes()).hexdigest()
-    expected_binding = hashlib.sha256(json.dumps({
-        "source_sha256": expected_source, "request": request.model_dump(),
-    }, sort_keys=True).encode()).hexdigest()
-
-    def backend(root, value, folder, input_file):
-        (folder / "generated.glb").write_bytes(input_file.read_bytes())
-        return {
-            "provider": "tripo", "operation": "segment", "credits_consumed": 99,
-            "binding_sha256": "unrelated-backend-binding", "source_sha256": "wrong-source",
-            "generated_sha256": "wrong-output",
-        }
-
-    monkeypatch.setattr(local_rig, "generate", backend)
+    honest = local_process.rig
+    monkeypatch.setattr(local_process, "rig", lambda *args: honest(*args) | {
+        "provider": "tripo", "operation": "segment", "credits_consumed": 99, "binding_sha256": "other",
+        "source_sha256": "wrong-source", "generated_sha256": "wrong-output"})
     result = local_process.process(tmp_path, request, out, source, manifest)
-    assert result["provider"] == "local" and result["operation"] == "rig"
-    assert result["credits_consumed"] == 0
-    assert result["binding_sha256"] == expected_binding
-    assert result["source_sha256"] == expected_source
-    assert result["generated_sha256"] == expected_source
+    assert (result["provider"], result["operation"], result["credits_consumed"]) == ("local", "rig", 0)
+    assert result["source_sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()
+    assert result["generated_sha256"] == hashlib.sha256(RIGGED).hexdigest()
     assert local_process.process(tmp_path, request, out, source, manifest, resume=True) == result
-
-
-def test_relative_segmentation_context_uses_runtime_root_from_another_project(tmp_path, local_source, monkeypatch):
-    from asset_auto import local_process
-
-    request = prepared_request(tmp_path, local_source, "segment").model_copy(update={
-        "segmentation_context": ".work/parts/context.json",
-    })
-    other_project = tmp_path / "other-project"
-    other_project.mkdir()
-    monkeypatch.chdir(other_project)
-    calls = []
-    install_mock_local_backend(monkeypatch, "segment", calls)
-    result = pipeline.postprocess_plan(tmp_path, request)
-    assert result["context"] == str(tmp_path / ".work/parts/context.json")
-    assert result["context_source_sha256"] == local_source[1]["files"]["asset.glb"]["sha256"]
-    directory, manifest = local_source
-    processed = local_process.process(tmp_path, request, tmp_path / "new-revision", directory / "asset.glb", manifest)
-    assert processed["provider"] == "local"
-    assert len(calls) == 1
-
-
-def test_segmentation_backend_resolves_relative_context_before_installation_check(tmp_path, local_source, monkeypatch):
-    from asset_auto import local_parts
-
-    request = prepared_request(tmp_path, local_source, "segment").model_copy(update={
-        "segmentation_context": ".work/parts/context.json",
-    })
-    other_project = tmp_path / "other-project"
-    other_project.mkdir()
-    monkeypatch.chdir(other_project)
-    calls = []
-
-    def stop_at_installation(root):
-        calls.append(root)
-        raise RuntimeError("test stopped at installation preflight")
-
-    monkeypatch.setattr(local_parts, "installed", stop_at_installation)
-    with pytest.raises(RuntimeError, match="installation preflight"):
-        local_parts.segment(tmp_path, request, tmp_path / "new-revision", local_source[0] / "asset.glb")
-    assert calls == [tmp_path.resolve()]
-    assert not (tmp_path / "new-revision").exists()

@@ -2,23 +2,25 @@
 
 [한국어](user-guide.md) | **English**
 
-Ask `$3d-assets help` for a short guide without starting production. Ask for `help in detail`, `just the available model choices`, or `how to use Kimodo` to focus the answer.
+Ask `$3d-assets help` for a short guide without starting production. Ask for `help in detail`, `just the available model choices`, or `how to add motion` to focus the answer.
 
 Generate props, buildings and characters or edit existing models, with rigging, animation and part segmentation when needed. The default delivery is **a reviewed GLB and Blender source**. Multiple motions are delivered as named clips in one GLB.
 
 ## Models and tools
+
+**comfy-bridge** runs all local AI inference automatically on your own Comfy3D server; looking, choosing and correcting is the agent's work. Only the hair tool runs separately on this computer. The whole flow is drawn in the [architecture guide](../../../../docs/ARCHITECTURE.en.md).
 
 | Goal | Model or tool | Selection and role |
 | --- | --- | --- |
 | Generate a new 3D model | **TRELLIS.2** or **Pixal3D** | Local generation on your own machines through comfy-bridge, from one reference image or 2–4 directions including the front. Unless you say otherwise it runs TRELLIS.2 with the bridge's defaults; say “with Pixal3D” to choose the other. |
 | Model directly instead of generating | **Blender script** | **Only when you say “build it directly.”** Repeats a same-camera comparison with the reference and fixes. At most 6 rounds by default, and it ends earlier once the judge sees no fault left that any viewer would notice; say “use all six rounds” to use them all. State another number, or no limit until your criteria are met. Where possible, a judge other than the AI that built it decides every round. Without a limit that judge is required, and the run stops after 6 rounds in a row without improvement. You can also set a time, such as “3 hours at most.” Best for clear structures and resizable objects such as gates, machines and furniture. |
 | Paid 3D generation | **Tripo / Tripo3D API** | Selected **only when you say “use Tripo.”** Requires configured credentials and credits. |
-| Draft a rig | **SkinTokens** | Install when a deforming mesh needs bones and skin weights. Existing rigs or Blender authoring are also valid choices. |
-| Generate human motion | **Kimodo-SOMA-RP-v1.1** | Selected **only when you say “use Kimodo.”** Generates local text-conditioned motion for an already rigged humanoid, followed by Blender refinement. |
+| Draft a rig | **SkinTokens** (comfy-bridge) | Used when a deforming mesh needs bones and skin weights. Existing rigs or Blender authoring are also valid choices. |
+| Human motion | **GEM-X** (video) · **Kimodo** (text) · the agent's own work | Say which motion you want and the agent chooses the method; you can also name one, such as “with GEM-X.” A video of that character performing the motion pins it down best. Automatic results are drafts and get corrected. Needs an already rigged humanoid. |
 | Edit geometry, materials, rigs or motion | **Blender** | Default local editor. Supports custom motion, clip edits/merging and task-appropriate `idle`, `walk`, `run` presets. |
-| Separate semantic parts | **GeoSAM2** | Install when needed. The agent supplies names and points from inspected renders and reviews the separated result. |
+| Separate parts | **GeoSAM2** or an automatic split by shape (comfy-bridge) | To split by meaning, such as head or arm, the agent supplies names and points from inspected renders. A split by shape only numbers the parts. |
 | Hair strands and wind video | **AnyHair** | Installed **only on request** (Windows or Linux). Turns an existing hair mesh into strands for a video of hair in the wind or an Unreal file. It is not real-time game hair. |
-| Prepare shape or motion references | Available **ImageGen**, optional **video generation** (`hub-videogen` skill: Muse Video or Grok Imagine) | Images inform shape/poses; video informs sequence/timing. Name a tool to choose it. Generated video is not automatically converted to 3D motion. |
+| Prepare shape or motion references | Available **ImageGen**, optional **video generation** (`hub-videogen` skill: Muse Video or Grok Imagine) | Images inform shape/poses; video informs sequence/timing. Name a tool to choose it. A generated video can also feed GEM-X for a motion draft. |
 | Validate a project or preview on the web | **Godot / Three.js** | Use for relevant destination-project checks or requested web previews. Neither is required on every job. |
 
 These are **supported capabilities**, not a claim that everything is installed or inference-tested on your host. Ask `Check which tools are available in this environment` for a read-only distinction between installation and verified execution.
@@ -29,7 +31,7 @@ These are **supported capabilities**, not a claim that everything is installed o
 - Say how detailed the result should be: **“preview”**, **“low-poly/lightweight”**, **“high quality”** or **“full source density”** selects a matching level, and saying nothing uses the local generator's default. A triangle count you state, or your project's budget, takes priority. This sets a triangle count, not hand-modelled low-poly topology, and thin walls or openwork such as buildings can collapse at low counts. Triangle counts per level, and the evidence, are in [generation choices](generation.md).
 - When a character's face or small patterns on gear matter, the texture is made at **2048** instead of the default 1024. Saying it is a character is enough, and the triangle count stays the same. If a face is smeared but the overall shape is right, raise the texture size before the triangle count.
 - Prepare several directions as **one image per direction**, with the same pose, scale and framing. Images need not be square: keep their original aspect ratio. Margins are added automatically, so do not add your own. The front is required, and front and back alone are enough. Cut a turnaround sheet into separate images first. Rules per engine are in [generation choices](generation.md#give-it-one-image-or-named-views).
-- **Choose Tripo and Kimodo explicitly and independently.** A Tripo mesh does not select Kimodo or paid Tripo processing automatically. Kimodo does not generate meshes or rig characters.
+- **Paid Tripo is used only when you say so.** A Tripo mesh does not select paid Tripo processing automatically.
 - Editing existing models does not require regeneration. Static props stay unrigged; procedural new meshes are used when you request that approach.
 - Eyes, teeth, hands, blurred skin and faceted outlines of a finished model can be refined with the same comparison. Every round is compared with the model before the changes, and the original stays when nothing got better. If the pose or proportions are wrong, generating again is better. Rig after refining.
 - Direct modelling takes longer than generation and uses many tokens. For furry animals, generation is recommended first. The comparison and round settings are in [direct modelling](direct-modelling.md).
@@ -55,7 +57,9 @@ These are **supported capabilities**, not a claim that everything is installed o
 
 > `$3d-assets` Use Tripo to make a shield from these front and back images.
 
-> `$3d-assets` Use Tripo to create an explorer character, rig it, then use Kimodo for a greeting. Refine it in Blender and show a web comparison.
+> `$3d-assets` Make a video of this character smashing a rock with a hammer, then give it that motion. Refine it side by side with the video.
+
+> `$3d-assets` Use Tripo to create an explorer character, rig it and add a greeting. Show it on the web.
 
 > `$3d-assets` Edit only this character's attack. Preserve the other motions and deliver them together in one GLB.
 
@@ -67,4 +71,4 @@ These are **supported capabilities**, not a claim that everything is installed o
 
 Help requests are natural-language conversation, not new CLI subcommands. See [runtime.md](runtime.md) for commands, [specs.md](specs.md) for request fields and [execution-setup.md](execution-setup.md) for host setup and connections.
 
-See [Kimodo](../../../../docs/KIMODO.en.md) for the rig/refinement workflow and [Blender](../../../../docs/BLENDER.en.md) for editing and merging. For effects such as fire or lightning, start with the separate **`$game-vfx help`**; use this skill alongside it when an effect needs a standalone 3D model.
+See [making human motion](../../../../docs/MOTION.en.md) for motion and [Blender](../../../../docs/BLENDER.en.md) for editing and merging. For effects such as fire or lightning, start with the separate **`$game-vfx help`**; use this skill alongside it when an effect needs a standalone 3D model.

@@ -41,9 +41,10 @@ def test_real_stdio_handshake_and_tools(tmp_path):
             # Omitted provider must use the local prompt workflow, before submitting a job.
             local = await session.call_tool("process_asset", {"request": {
                 "asset_id": "character", "revision": "r1", "operation": "segment",
+                "segmentation_parts": [{"name": "head", "positive_points": [[5, 5]]}],
             }})
             assert local.isError
-            assert "Local segmentation requires" in local.content[0].text
+            assert "prepare-segment context" in local.content[0].text
             conflict = await session.call_tool("tripo_process_plan", {"spec": {
                 "asset_id": "character", "revision": "r1", "operation": "rig", "provider": "local",
             }})

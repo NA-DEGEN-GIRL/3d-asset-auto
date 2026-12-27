@@ -16,9 +16,10 @@ When Windows execution is already available, check its doctor before requesting
 a new key: the agent can use that existing authenticated route without copying
 credentials to Linux.
 
-Install the core first. Model environments and weights are separate, optional
-installations selected for the task; a CPU-only server must not be reported as
-ready for CUDA generation. Do not change the requested model/provider to make
+Install the core first: Blender, and a `comfy-bridge` connected to the user's
+gateway for local AI inference. This host then needs no inference GPU or model
+weights. Report local generation as ready only when the bridge reaches its
+gateway (`comfy-bridge doctor --json`). Do not change the requested model/provider to make
 installation pass. Existing approval to install covers ordinary setup commands;
 do not repeatedly ask about prerequisites already authorized.
 
@@ -43,9 +44,9 @@ only root/execution in `~/.config/codex-skill-runtimes/3d-assets.json`
 
 Install/configure Blender for editing, animation and GLB processing. A headless
 Linux server can use Cycles CPU renders. Check actual export/render compatibility
-with the installed Blender version. Read the repository's INSTALL.md for selected
-TRELLIS/CUDA, SkinTokens, GeoSAM2 or explicitly selected Kimodo/Tripo setup.
-No GPU is required for ordinary Blender editing; this is not TRELLIS readiness.
+with the installed Blender version. Read the repository's INSTALL.md for the
+`comfy-bridge` connection or an explicitly selected Tripo setup.
+No GPU is required for Blender editing; this is not generation readiness.
 Some distribution Blender builds lack OpenImageDenoiser and fail this runtime's
 CPU preview rendering. In that case install the pinned official portable Blender
 with `python scripts/bootstrap.py --only blender`; it stays under this runtime's

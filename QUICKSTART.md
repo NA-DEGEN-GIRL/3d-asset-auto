@@ -4,7 +4,7 @@
 
 모델 이름이나 요청 방법이 기억나지 않으면 **`$3d-assets 설명서`**라고 물어보세요. [스킬 내 설명서](.agents/skills/3d-assets/references/user-guide.md)의 기본값·선택 옵션·요청 예시를 안내하며 설치나 생성을 시작하지 않습니다. VFX는 **`$game-vfx 설명서`**로 확인할 수 있습니다.
 
-기본은 **이미지 준비 → TRELLIS.2 생성 → Blender 후처리 → LLM의 수치·렌더 검토 → GLB 전달**입니다. Godot와 웹 뷰어를 실행할 필요는 없습니다. 새 PC는 [INSTALL.md](INSTALL.md)의 기본 설치를 완료하고, 아래 CLI 명령은 저장소 루트에서 실행합니다.
+기본은 **이미지 준비 → comfy-bridge로 TRELLIS.2 생성 → Blender 후처리 → LLM의 수치·렌더 검토 → GLB 전달**입니다. Godot와 웹 뷰어를 실행할 필요는 없습니다. 새 PC는 [INSTALL.md](INSTALL.md)의 기본 설치를 완료하고, 아래 CLI 명령은 저장소 루트에서 실행합니다.
 
 유료 Tripo를 쓰려면 “Tripo3D로 만들어 줘”라고 명시하고 [Tripo 가이드](docs/TRIPO.md)의 키·요청 예시를 사용합니다. 에셋당 표준 생성 1회는 기본 설정으로 자동 진행하므로 `max_credits`를 직접 지정할 필요가 없습니다. 단일 이미지 또는 정면 포함 2–4방향 이미지를 지원하며, 나머지 Blender 처리·렌더 검토·GLB 전달은 같습니다. API 키가 있어도 아래 기본 흐름은 로컬 TRELLIS.2를 사용합니다.
 
@@ -20,7 +20,7 @@
 uv run --no-sync python -m asset_auto.cli doctor
 ```
 
-기본 경로는 comfy-bridge이므로 `providers.local: true`를 확인합니다. 게이트웨이 없이 이 PC에서 직접 추론한다면 `providers.trellis: true`와 `models.missing: []`를 봅니다. 이것은 설치 확인이며 실제 추론 성공은 다음 단계에서 확인합니다. Godot가 없거나 웹이 빌드되지 않은 것은 문제가 아닙니다.
+`providers.local: true`를 확인합니다. 이것은 comfy-bridge와 Blender가 있다는 뜻이고 게이트웨이 연결은 `comfy-bridge doctor --json`으로 봅니다. 실제 추론 성공은 다음 단계에서 확인합니다. Godot가 없거나 웹이 빌드되지 않은 것은 문제가 아닙니다.
 
 `.work/` 폴더를 만들고 아래 JSON을 `.work/asset.json`에 UTF-8로 저장합니다. `image`는 **실제로 존재하는 참조 이미지의 절대 경로**로 바꿉니다. Windows JSON 경로는 `/`를 쓰면 이스케이프가 간단합니다.
 
@@ -38,7 +38,6 @@ uv run --no-sync python -m asset_auto.cli doctor
 - **여러 방향 이미지:** `image` 대신 `"views": {"front": "...", "back": "..."}`를 넣습니다. 정면을 포함해 2–4장이며 방향마다 한 장입니다. 정사각형이 아니어도 원본 그대로 넣습니다. 좌우 기준과 준비 규칙은 [생성 방식 선택](.agents/skills/3d-assets/references/generation.md#give-it-one-image-or-named-views)에 있습니다.
 - **캐릭터 얼굴이나 작은 무늬:** 이미지 한 장이면 `"atlas": 2048`을 추가합니다. 기본 1024에서는 뭉개질 수 있습니다.
 - **Pixal3D:** `"engine": "pixal3d"`를 추가합니다.
-- **게이트웨이가 없는 PC:** `"provider": "trellis"`를 추가합니다. 이미지 한 장만 받고, 생략하면 해상도 512·아틀라스 1024로 실행합니다.
 
 이미지를 `procedural` 또는 `import`와 함께 넘기는 요청은 거절됩니다. 기존 절차적 JSON을 쓴다면 `provider: "procedural"`을 명시해야 합니다.
 
@@ -53,7 +52,7 @@ uv run --no-sync python -m asset_auto.cli job JOB_ID
 
 첫 생성 revision의 `.assets/my-chest-ai/REVISION/`에는 다음이 남습니다:
 
-- `generation.json`, `comfy-bridge.json`, `bridge/`, `generated.glb`: 요청, 제출한 작업 ID, bridge가 돌려준 기록, 원시 출력. `provider: "trellis"`로 직접 실행하면 bridge 기록 대신 `trellis.log`가 남습니다.
+- `generation.json`, `comfy-bridge.json`, `bridge/`, `generated.glb`: 요청, 제출한 작업 ID, bridge가 돌려준 기록, 원시 출력.
 - `source.blend`, `asset.glb`: Blender 후처리 원본과 내보낸 결과.
 - `inspection.json`, 5방향 PNG: LLM이 확인할 수치와 이미지.
 - `manifest.json`: provider, 요청, 파일 해시·도구 출처.
@@ -80,7 +79,7 @@ uv run --no-sync python -m asset_auto.cli review my-chest-ai REVISION --result p
 
 기존 revision의 실제 부품 이름을 `inspect`로 읽고 필요한 부분을 수정합니다. 수정에 TRELLIS를 다시 돌릴 필요는 없습니다. 생성물이 `Mesh_0` 하나이면 손잡이·뚜껑 같은 의미 부품은 자동으로 분리되어 있지 않습니다.
 
-생성 provider와 편집 방식은 별개입니다. Tripo 생성물도 기본적으로 로컬에서 수정하며 새 유료 작업을 만들지 않습니다. 부품 분리가 필요하면 [기본 로컬 부품 분리](docs/CHARACTERS.md#자동-부품-분리와-이름-확인)로 진행하고 개별 렌더로 확인한 실제 이름을 사용합니다. 정적 부품은 아래 `edit`, 리그·가중치·사용자 동작·더 넓은 변경은 [blender-edit](docs/BLENDER.md)로 처리합니다.
+생성 provider와 편집 방식은 별개입니다. Tripo 생성물도 기본적으로 로컬에서 수정하며 새 유료 작업을 만들지 않습니다. 부품 분리가 필요하면 [부품 분리](docs/CHARACTERS.md#부품-분리와-이름-확인)로 진행하고 개별 렌더로 확인한 실제 이름을 사용합니다. 정적 부품은 아래 `edit`, 리그·가중치·사용자 동작·더 넓은 변경은 [blender-edit](docs/BLENDER.md)로 처리합니다.
 
 예를 들어 사용자가 명시적으로 절차적 검 예제를 요청했다면 `examples/sword.json`으로 생성한 후 `grip`만 수정할 수 있습니다. `.work/grip-edit.json`에 저장할 예:
 
@@ -109,7 +108,9 @@ GLB는 **Y-up·미터**, Blender의 레시피와 내부 수치는 **Z-up·미터
 
 LLM이 요청에 맞춰 방식을 고릅니다. 정적 소품은 리그 없이 유지하고, 문·뚜껑·떠 있는 물체는 [Blender object 동작](docs/BLENDER.md#스크립트로-편집)을 사용합니다. 몸의 변형이 필요하면 기존 리그나 [SkinTokens 초안](docs/CHARACTERS.md#리깅)을 활용하고 사용자 동작·리그·가중치를 로컬 스크립트로 다듬습니다.
 
-기본 이족 `idle`·`walk`·`run`은 `process`로 추가하며 부모의 다른 클립을 유지합니다. 별도 결과의 동작은 [merge-animations](docs/BLENDER.md#여러-동작을-하나의-glb로)로 합칩니다. GeoSAM2 분리용 점과 뼈 이름 매핑은 LLM이 실제 뷰·검사 보고서를 보고 작성합니다. 해당 추론 모델만 설치하며 API 키는 필요하지 않습니다. Tripo 후처리는 별도로 명시한 경우에만 선택합니다. 애니메이션은 실제 샘플·검사 결과, 분리는 개별 렌더로 검토하며 웹 앱을 자동으로 만들지 않습니다.
+기본 이족 `idle`·`walk`·`run`은 `process`로 추가하며 부모의 다른 클립을 유지합니다. 별도 결과의 동작은 [merge-animations](docs/BLENDER.md#여러-동작을-하나의-glb로)로 합칩니다. 리깅과 분리의 추론은 comfy-bridge가 하고, 분리용 점과 뼈 이름 매핑은 LLM이 실제 뷰·검사 보고서를 보고 작성합니다.
+
+사람 동작은 [사람 동작 만들기](docs/MOTION.md)를 봅니다. 원하는 동작의 목표만 말하면 영상에서 가져올지, 문장으로 만들지, 직접 만들지는 LLM이 고릅니다. Tripo 후처리는 별도로 명시한 경우에만 선택합니다. 애니메이션은 실제 샘플·검사 결과, 분리는 개별 렌더로 검토하며 웹 앱을 자동으로 만들지 않습니다.
 
 여러 동작은 [클립별 완성 절차](docs/QUALITY.md#여러-클립의-개별-완성)에 따라 참고와 검토 범위를 따로 확보합니다. 하나를 수정할 때는 변경할 이름을 명시하고, [compare-animations](docs/BLENDER.md#개별-클립-수정과-보존-비교)로 나머지 시간·변환과 모델 데이터의 보존을 확인합니다. 후처리 중 표면이 망가졌다면 [마감 진단 예시](docs/FINISHING.md)로 손상이 처음 발생한 단계부터 찾습니다.
 
@@ -139,9 +140,11 @@ GLB를 실제로 가져와 장면·메시·재질·볼록 충돌체를 확인합
 
 > `$3d-assets` 이 캐릭터를 리깅하고 걷기 동작을 넣어 줘. 팔·다리가 제대로 움직이는지 직접 검사해 줘.
 
-> `$3d-assets` 이 리깅된 캐릭터에 Kimodo로 인사하는 동작을 만들어 줘. 기존 클립을 유지하고 같은 GLB에 추가한 뒤 주요 시점을 정면·측면·후면에서 검사해 줘.
+> `$3d-assets` 이 캐릭터가 망치로 바위를 내려치는 영상을 만들고, 그걸 보고 같은 동작을 넣어 줘. 영상과 나란히 비교해서 다듬어 줘.
 
-Kimodo는 위처럼 사용자가 명시한 작업에서만 사용하며, 필요한 경우 그 작업 안에서 별도 로컬 환경과 모델을 설치합니다. 단순히 “걷기 동작을 넣어 줘”라고 요청하면 기존 클립·리그와 Blender 편집·프리셋 중에서 선택합니다. 한 번 Kimodo를 선택한 작업은 매 단계 재확인 없이 진행합니다. 텍스트 인코더 접근 설정과 `text-motion` 명령은 [Kimodo 가이드](docs/KIMODO.md)를 참고합니다. 생성된 동작의 접지·그립·루프는 별도 검토·수정 대상입니다.
+> `$3d-assets` 이 영상의 춤을 이 캐릭터에 옮겨 줘. 기존 클립은 유지하고 같은 GLB에 추가해 줘.
+
+방법을 지정하고 싶으면 “GEM-X로”, “Kimodo로”, “직접 만들어서”라고 덧붙입니다. 자동으로 뽑은 동작은 초안이라 접지·손·반복 연결은 보고 고칩니다.
 
 > `$3d-assets` 이 Tripo 생성 드론은 리그 없이 떠 있게 해줘. 기존 캐릭터에는 idle을 남기고 손 흔들기 동작을 추가한 뒤 run 클립도 같은 GLB에 합쳐 줘.
 

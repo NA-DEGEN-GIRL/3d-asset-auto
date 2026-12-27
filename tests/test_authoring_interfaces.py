@@ -158,7 +158,7 @@ def test_resume_checkpoint_conflict_stops_before_spawn(tmp_path, monkeypatch, au
 
 @pytest.mark.parametrize("blender_available", [False, True])
 def test_capabilities_distinguish_general_authoring_from_biped_presets(tmp_path, monkeypatch, blender_available):
-    from asset_auto import local_parts, local_rig
+    from asset_auto import comfy_bridge
 
     def executable(root, kind):
         if kind == "blender" and blender_available:
@@ -167,12 +167,13 @@ def test_capabilities_distinguish_general_authoring_from_biped_presets(tmp_path,
 
     monkeypatch.setattr(settings, "executable", executable)
     monkeypatch.setattr(settings, "key_configured", lambda root: False)
-    monkeypatch.setattr(local_rig, "capability", lambda root: {"available": False})
-    monkeypatch.setattr(local_parts, "available", lambda root: {"available": False})
+    monkeypatch.setattr(comfy_bridge, "capability", lambda root: {"available": False})
     result = settings.capabilities(tmp_path)
     assert result["blender_authoring"]["available"] is blender_available
     assert result["rigging"]["local_rig_editing"]["available"] is blender_available
-    assert result["rigging"]["available"] is False
+    # Learned rigs, part masks and human motion depend on the bridge, presets and authoring only on Blender.
+    assert result["rigging"]["available"] is result["segmentation"]["available"] is False
+    assert result["animation"]["human_motion"]["available"] is False
     animation = result["animation"]
     assert "clips_per_request" not in animation
     assert animation["preset_clips_per_request"] == 1

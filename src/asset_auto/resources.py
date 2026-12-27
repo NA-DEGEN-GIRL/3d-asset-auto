@@ -18,7 +18,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-RUNTIMES = ("trellis", "kimodo", "local_rig", "local_parts", "blender")
+RUNTIMES = ("trellis", "blender")
+# Now comfy-bridge tasks on the gateway, which has its own policy. Entries in existing private files stay readable.
+BRIDGE_RUNTIMES = ("kimodo", "local_rig", "local_parts")
 CUDA_ONLY = frozenset(RUNTIMES) - {"blender"}
 THREAD_ENV = ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS")
 GPU_UUID = re.compile(r"GPU-[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\Z")
@@ -75,7 +77,7 @@ def _validate(value, label="resources", *, runtime=None):
     if not isinstance(value, dict):
         raise ResourcePolicyError(f"{label} must be an object")
     allowed = TOP_KEYS if runtime is None else RUNTIME_KEYS | (
-        {"text_encoder_device"} if runtime == "kimodo" else set())
+        {"text_encoder_device"} if runtime == "kimodo" else set())  # A field of the former local runtime.
     unknown = set(value) - allowed
     if unknown:
         raise ResourcePolicyError(f"Unknown {label} fields: {', '.join(sorted(unknown))}")
@@ -110,7 +112,7 @@ def _validate(value, label="resources", *, runtime=None):
         if not isinstance(value["runtimes"], dict):
             raise ResourcePolicyError(f"{label}.runtimes must be an object")
         for name, override in value["runtimes"].items():
-            if name not in RUNTIMES:
+            if name not in RUNTIMES + BRIDGE_RUNTIMES:
                 raise ResourcePolicyError(f"Unknown resource runtime: {name}")
             _validate(override, f"{label}.runtimes.{name}", runtime=name)
 
@@ -230,13 +232,6 @@ def inventory():
         return {"available": False, "gpus": [], "reason": str(error)}
 
 
-def _encoder(effective):
-    value = effective.get("text_encoder_device", os.environ.get("TEXT_ENCODER_DEVICE", "cuda"))
-    if value not in ("cpu", "cuda"):
-        raise ResourcePolicyError("Kimodo TEXT_ENCODER_DEVICE must be cpu or cuda")
-    return value
-
-
 def _runtime_check(resolved, gpu_inventory=None):
     runtime = resolved["runtime"]
     effective = resolved["effective"]
@@ -245,12 +240,6 @@ def _runtime_check(resolved, gpu_inventory=None):
     allow_protected = effective.get("allow_protected", False)
     report = {**resolved, "allowed": True, "selected_gpus": [], "warnings": [],
               "cuda_verified": False, "memory_estimates_are_guarantees": False}
-    if runtime == "kimodo":
-        encoder = _encoder(effective)
-        report["text_encoder_device"] = encoder
-        report["minimum_memory_mib"] = (17 if encoder == "cuda" else 2) * 1024
-    if runtime == "local_rig":
-        report["estimated_memory_mib"] = 14 * 1024
     if gpu == "cpu":
         if runtime in CUDA_ONLY:
             raise ResourcePolicyError(f"{runtime} requires CUDA and does not support resources gpu=cpu")
@@ -281,16 +270,6 @@ def _runtime_check(resolved, gpu_inventory=None):
         raise ResourcePolicyError(f"Selected GPU UUIDs are absent from nvidia-smi inventory: {', '.join(missing)}")
     report["selected_gpus"] = [devices[item.lower()] for item in selected]
     report["selection"] = "explicit UUIDs" if isinstance(gpu, list) else "inherited explicit UUIDs"
-    # These workers use logical cuda:0 after filtering. Do not sum multiple GPUs or
-    # infer the physical host's GPU 0 from a reordered/filtered CUDA environment.
-    memory = report["selected_gpus"][0]["memory_total_mib"]
-    if runtime == "kimodo" and memory < report["minimum_memory_mib"]:
-        raise ResourcePolicyError(
-            f"Kimodo text_encoder_device={encoder} requires at least "
-            f"{report['minimum_memory_mib']} MiB total GPU memory on its first visible GPU; selected GPU has "
-            f"{memory} MiB. Select a sufficient GPU or explicitly configure a supported encoder device.")
-    if runtime == "local_rig" and memory < report["estimated_memory_mib"]:
-        report["warnings"].append("Selected GPU is below the approximately 14 GiB local rig memory estimate")
     report["warnings"].append("Total GPU memory does not measure free memory or guarantee inference success")
     return report
 
@@ -313,8 +292,6 @@ def child_env(root, runtime, *, checked=None):
             "" if effective["gpu"] == "cpu" else ",".join(effective["gpu"]))
     if "threads" in effective:
         updates.update({key: str(effective["threads"]) for key in THREAD_ENV})
-    if runtime == "kimodo" and "text_encoder_device" in effective:
-        updates["TEXT_ENCODER_DEVICE"] = effective["text_encoder_device"]
     if runtime == "blender" and (effective["gpu"] != "auto" or effective.get("protected_gpus")):
         updates.update(ASSET_AUTO_BLENDER_CPU="1", LIBGL_ALWAYS_SOFTWARE="1")
     return {**os.environ, **updates} if updates else None
@@ -324,15 +301,10 @@ def blender_threads(root):
     return resolve(root, "blender")["effective"].get("threads")
 
 
-def kimodo_text_encoder_device(root):
-    """Return an explicit encoder override only; None preserves runtime defaults."""
-    return resolve(root, "kimodo")["effective"].get("text_encoder_device")
-
-
 def actual_process_state():
     state = {"pid": os.getpid(), "platform": sys.platform,
              "environment": {key: os.environ[key] for key in (
-                 "CUDA_DEVICE_ORDER", "CUDA_VISIBLE_DEVICES", "TEXT_ENCODER_DEVICE", *THREAD_ENV)
+                 "CUDA_DEVICE_ORDER", "CUDA_VISIBLE_DEVICES", *THREAD_ENV)
                  if key in os.environ}}
     if sys.platform.startswith("linux"):
         if hasattr(os, "sched_getaffinity"):

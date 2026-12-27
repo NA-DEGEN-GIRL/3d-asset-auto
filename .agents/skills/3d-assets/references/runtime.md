@@ -8,7 +8,7 @@ Read [resource policy](../../../../docs/RESOURCES.en.md) for private host settin
 
 ```text
 doctor
-resources --runtime trellis|kimodo|local_rig|local_parts|blender
+resources --runtime trellis|blender
 generate-plan <spec.json>
 generate <spec.json> [--async]
 resume-generate <asset_id> <revision> [--async]
@@ -16,9 +16,9 @@ process-plan <request.json>
 process <request.json> [--async]
 prepare-segment <asset_id> <revision> [--async]
 resume-process <asset_id> <revision> [--async]
-text-motion-plan <request.json>
-text-motion <request.json> [--async]
-resume-text-motion <asset_id> <revision> [--async]
+motion-plan <request.json>
+motion <request.json> [--async]
+resume-motion <asset_id> <revision> [--async]
 tripo-plan <spec.json>
 tripo-balance
 resume-tripo <asset_id> <revision> [--async]
@@ -45,13 +45,13 @@ mcp
 
 `tripo-plan` is local and makes no API calls. `tripo-balance` queries the account without submitting generation. `resume-tripo` continues an incomplete revision with a known remote task; it does not create another paid task. A completed revision remains immutable, and an unknown submission outcome must be reconciled rather than blindly resubmitted.
 
-For `rig`/`animate`/`segment`, read the [character guide](../../../../docs/CHARACTERS.md). General `process` defaults to local SkinTokens rigging, procedural Blender motion or GeoSAM2 masks. `process-plan` checks the exact source/backend without inference. `prepare-segment` renders a hash-bound twelve-view context under `.work/`; the agent inspects it and authors named pixel prompts. `resume-process` uses the child's saved provider/request and reuses verified outputs where available. MCP equivalents are `process_plan`, `process_asset`, `prepare_local_segmentation`, and `resume_asset_processing`.
+For `rig`/`animate`/`segment`, read the [character guide](../../../../docs/CHARACTERS.md). General `process` rigs (SkinTokens) and segments (GeoSAM2 or by shape) through comfy-bridge and makes procedural motion in Blender. `process-plan` checks the exact source without submitting. `prepare-segment` fetches a hash-bound twelve-view context under `.work/`; the agent inspects it and authors named pixel prompts. `resume-process` uses the child's saved provider/request and reuses verified outputs where available. MCP equivalents are `process_plan`, `process_asset`, `prepare_local_segmentation`, and `resume_asset_processing`.
 
 For local custom edits and clip assembly, read the [Blender guide](../../../../docs/BLENDER.md). `blender-edit` snapshots an exact parent's GLB/Blend and trusted Python script, preserves existing clips by default, and exports/reviews a new revision. `merge-animations` retains the base model and transfers compatible selected clips. Their resume commands use the incomplete child and saved inputs; an `authored.blend` execution checkpoint avoids rerunning the script after a render failure. MCP names are `edit_in_blender`, `merge_asset_animations`, `resume_blender_edit`, and `resume_animation_merge`. Generation provider does not choose the editing method.
 
 Use read-only `compare-animations` / MCP `compare_asset_animations(request)` after scoped clip edits to detect changes outside declared `changed_clips`. It compares final GLB channel/time data and core model context without Blender or new revisions. See [comparison limits and recovery](../../../../docs/BLENDER.md#개별-클립-수정과-보존-비교); differing data requires diagnosis, and unchanged data is not visual approval.
 
-When the user explicitly selects Kimodo for learned humanoid motion on an existing rig, read [Kimodo](../../../../docs/KIMODO.md). `text-motion-plan` checks the source, observed SOMA-to-target map, clip conflicts and local capability without inference. `text-motion` creates a child with local learned motion, mapped Blender retargeting and retained clips. `resume-text-motion` reuses hash-bound inference and authoring checkpoints. MCP names are `text_motion_plan`, `generate_text_motion` and `resume_text_motion`. Install this separate backend only for selected Kimodo work; availability does not make it the default animation route.
+For human motion, read [MOTION.md](../../../../docs/MOTION.md). `motion-plan` checks the source, observed SOMA-to-target map and clip conflicts without submitting. `motion` creates a child: motion from a video, text or an earlier bridge job, mapped to the rig, with existing clips retained. `resume-motion` queries the recorded job and reuses received files and the authoring checkpoint. MCP names are `motion_plan`, `apply_motion` and `resume_motion`.
 
 The `tripo-process` family and its MCP tools retain explicit Tripo selection; they never silently replace local work. Known remote stages are resumed without duplicate submission; a resumed free rig-check can lead to the first paid rig stage in the original request. Read the [paid processing guide](../../../../docs/TRIPO.md#리깅애니메이션부품-분리) when that provider is requested.
 
@@ -74,15 +74,15 @@ Each completed revision lives in `<runtime-root>/.assets/<asset_id>/<revision>/`
 - `godot.json`: real Godot import/instantiation/material/convex-collision check, when run.
 - `three.json`: browser-reported GLTFLoader + WebGL draw check, when viewed.
 - Worker requests/logs, copied input references and raw generated GLB for inference providers.
-- `comfy-bridge.json`: local generation request ID, state, requested and applied options; `bridge/<id>/` holds the verified download with its private `receipt.json`. The manifest summarizes them as `local_generation`.
+- `comfy-bridge.json`: request ID, state, requested and applied options of the revision's bridge job; `bridge/<id>/` holds the verified download with its private `receipt.json`. The manifest summarizes a generation as `local_generation` and other jobs inside `local_processing`.
 - `tripo.json`: Tripo task ID, status and provenance for paid cloud generation, including an interrupted/incomplete revision.
 - `processing.json`: exact parent request and source hash. Completed manifest retains original generation provenance and adds `local_processing` or `remote_processing`.
-- `local-process.json`, `local-rig.json`, `local-parts.json`, `local-motion.json`: applicable local backend/checkpoint and quality records. Local motion includes dense grounding checks; GeoSAM2 keeps source/context bindings and unclassified faces.
+- `local-process.json`, `local-motion.json`: local method, bindings, output hashes and checks. Rigging and segmentation also have `comfy-bridge.json` and `bridge/<id>/`. The presets' `local-motion.json` includes dense grounding checks. `rig-input.glb` is the joined copy sent for a model of several objects.
 - `authoring-request.json`: bound request/input hashes for `blender-edit` or `merge-animations`; `input.glb`, `input.blend`, `script.py` or `animation-N.glb` are immutable snapshots as applicable.
 - `authored.blend`, `authoring-executed.json`: script execution checkpoint; `authoring.json` or `animation-merge.json` records the result, retained as manifest `local_processing`.
 - Tripo processing checkpoints retain free/paid stage task IDs for remote recovery.
 - `animation-previews.json`: up to 8 clips × 3 sampled frame paths from one perspective camera, marked `single_view_overview`. Compare `sampled_clips` and `total_clips`; these overviews do not establish multi-angle motion quality. `assess` defaults to front/right/back of selected moments, within its total image budget, and records missing views.
-- `motion-request.json`, `kimodo-inference.json`, `motion.npz`, `motion.bvh`, `motion-data.json`, `retarget-map.json`: Kimodo request/input pins, verified learned output and target mapping; kept separately from original mesh-generation provenance.
+- `motion-request.json`, `motion-video.*`, `motion-inference.json`, `motion.npz` and the other received motion files, `retarget-map.json`: motion request and inputs, received motion with hashes, and target mapping with the corrections made; kept separately from mesh-generation provenance.
 - `part-previews.json`: up to 32 individual part PNGs for segmentation and subsequent static part review; `truncated: true` marks incomplete preview coverage.
 
 An incomplete revision has no manifest and is excluded from the library. Jobs retain success/failure and results under `.assets/jobs/`. Inspect failure logs before retrying; a failure never replaces the previous completed revision. For Tripo, preserve the task record and use known-task resume to avoid another charge.

@@ -2,7 +2,9 @@
 
 [한국어](BLENDER.md) | **English**
 
-Editing is independent of generation: TRELLIS, Tripo and imported assets can all be edited locally. Keep static props unrigged and use object keyframes for rigid parts. When deformation needs a rig, use an existing one or a [SkinTokens draft](CHARACTERS.en.md#rigging), then refine weights, rigs and motion in Blender.
+Editing is independent of generation: TRELLIS, Tripo and imported assets can all be edited locally. Keep static props unrigged and use object keyframes for rigid parts. When deformation needs a rig, use an existing one or a [SkinTokens draft](CHARACTERS.en.md#rigging), then refine weights, rigs and motion. Starting points for human motion are in [making human motion](MOTION.en.md).
+
+Blender work is not inference, so it runs directly in this runtime and not through comfy-bridge.
 
 `blender-edit` snapshots a completed parent and an agent-authored Python script into a new revision. It executes trusted local `bpy` code with full Blender/process privileges. It is not a sandbox or a viewer execution API, and must not bypass the inference requirement for new meshes.
 

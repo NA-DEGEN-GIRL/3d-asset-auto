@@ -38,7 +38,7 @@ def test_github_token_is_not_sent_to_download_hosts_or_redirects(monkeypatch, bo
 @pytest.mark.parametrize(
     ("arguments", "expected"),
     [
-        ([], {"blender", "trellis", "models"}),
+        ([], {"blender"}),
         (["--only", "blender"], {"blender"}),
         (["--only", "godot"], {"godot"}),
         (["--only", "all"], {"blender", "trellis", "godot", "models"}),

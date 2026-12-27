@@ -149,7 +149,7 @@ def main():
         "--only",
         choices=["core", "blender", "trellis", "godot", "models", "all"],
         default="core",
-        help="Default core: Blender, TRELLIS and models. Godot is opt-in; all includes it.",
+        help="Default core: Blender. TRELLIS and models serve only the older direct path; Godot is opt-in.",
     )
     args = parser.parse_args()
     system = platform.system()
@@ -171,7 +171,7 @@ def main():
     if args.only == "all":
         chosen = tasks
     elif args.only == "core":
-        chosen = {name: tasks[name] for name in ("blender", "trellis", "models")}
+        chosen = {"blender": tasks["blender"]}
     else:
         chosen = {args.only: tasks[args.only]}
     records = RUNTIME / "installed"

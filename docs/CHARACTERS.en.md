@@ -2,23 +2,27 @@
 
 [한국어](CHARACTERS.md) | **English**
 
-Editing is independent of generation and defaults to **local processing**. Choose static geometry, object motion, an existing rig, a SkinTokens draft or custom Blender scripts according to the request/model. This guide covers `process` rigging, presets and GeoSAM2 segmentation. For custom motion, rig/weight editing and clip assembly, use [Blender authoring](BLENDER.en.md). Local processing needs no API key or Tripo credits; install models only for needed inference.
+Editing is chosen separately from generation and defaults to **local processing**. The agent picks static geometry, object motion, an existing rig, a SkinTokens draft or Blender scripts from the request and the model. This guide covers `process` rigging, presets and part segmentation. Human motion is in [Making human motion](MOTION.en.md); rig and weight edits and clip merging are in [Blender authoring](BLENDER.en.md).
 
-Use `provider: "tripo"` or the legacy `tripo-process` command only when explicitly selected. Setup failure or key presence does not select a paid fallback. See [Tripo processing](TRIPO.en.md#rigging-animation-and-segmentation) for costs, orientation and recovery.
+Use `provider: "tripo"` or the `tripo-process` command only when the user names Tripo. A failed job or an available key never switches providers. See [Tripo processing](TRIPO.en.md#rigging-animation-and-segmentation) for costs, orientation and recovery.
 
-## Inputs and processing choices
+## Inference runs in comfy-bridge
 
-Provide an exact completed `asset_id` and parent `revision`. Generation and processing providers are separate. Results create a new revision preserving parent/source/hashes.
+Like [model generation](../.agents/skills/3d-assets/references/generation.md), inference for rigging, segmentation and human motion is sent by `comfy-bridge` to the operator's Comfy3D server. This repository installs none of those models. The one exception is the [hair tool](../.agents/skills/3d-assets/references/hair.md). Blender work is not inference and runs directly in this runtime.
 
-| Operation | Default local implementation | Input |
+The roles are split as follows.
+
+- **comfy-bridge:** automatic jobs that turn an input into a result without a decision by a person or an LLM
+- **This skill and the LLM:** deciding what to make, looking at results, choosing part points and bone names, correcting, and judging acceptance
+
+| Operation | What it does | Input |
 | --- | --- | --- |
-| `rig` | SkinTokens skeleton/weight inference transferred to the original mesh | Completed static GLB |
-| `animate` | Procedural biped IK/rotation on actual Blender bones | Completed rig and observed names |
-| `segment` | GeoSAM2 learned point masks propagated to mesh faces | Prepared static views and agent-selected part points |
+| `rig` | SkinTokens predicts a skeleton and skin weights | Completed static GLB |
+| `animate` | Procedural biped IK/rotation on actual Blender bones (no inference) | Completed rig and observed bone names |
+| `segment` with points | GeoSAM2 separates the named parts as mesh faces | Prepared views of a static GLB and agent-selected points per part |
+| `segment` | Automatic split by shape alone | Static GLB |
 
-Manual bones or connectivity splits are not learned inference. Presets are procedural; explicitly selected [Kimodo](KIMODO.en.md) provides a separate learned human-motion path. Custom/non-biped authoring uses Blender scripts. General automatic retarget solvers, retopology and texture rebaking are not implemented.
-
-Follow [on-demand installation](../INSTALL.md#local-postprocessing-on-demand). Rigging/segmentation inference runs in Linux/WSL; normal processing/rendering uses installed Blender. Procedural motion and custom scripts need no extra AI model. Kimodo setup/inference requires explicit selection.
+Provide an exact completed `asset_id` and parent `revision`. Results go to a new revision that preserves the parent, source and hashes. The job ID is recorded before submission, so an interrupted job is picked up again and not resent. Do not record manual bones or a shape split as semantic inference by a learned model.
 
 ## Rigging
 
@@ -38,7 +42,7 @@ uv run --no-sync python -m asset_auto.cli process .work/rig.json --async
 uv run --no-sync python -m asset_auto.cli job JOB_ID
 ```
 
-SkinTokens uses the current GLB and `use_transfer` to transfer predicted bones/weights to its original mesh. Inspect skins, unweighted vertices, hierarchy and five actual overview renders for preserved silhouette/materials. Success is not automatic rig approval. Numeric `bone_...` names do not establish anatomy. Refine the draft with `blender-edit` when needed.
+SkinTokens accepts a model made of one mesh. For a model of several objects the runtime sends a joined copy and puts the returned skeleton and weights back on the original objects. Their names, separation and materials stay, and the result records `rigged_as_one_mesh`. Inspect skins, unweighted vertices, hierarchy and five actual overview renders for preserved silhouette/materials. Success is not automatic rig approval. Numeric `bone_...` names do not establish anatomy. Refine the draft with `blender-edit` when needed.
 
 ## Animation
 
@@ -85,14 +89,29 @@ Automatic previews cover at most eight clips × three frames. Imported clips rem
 
 ## Segmentation and part names
 
-The agent observes prepared views, names parts and selects points; GeoSAM2 propagates masks. **The end user is not required to draw masks/points.** Start from a completed static parent:
+There are two ways.
+
+| Way | When | Result |
+| --- | --- | --- |
+| **Named parts** | Splitting by meaning, such as head, arm or bag | Parts with the agent's names, plus `unclassified` |
+| **Automatic split by shape** | A rough split of clearly shaped lumps, such as gears or plates | Parts numbered by size. The agent looks and decides what they mean. |
+
+A shape split of a model that already has several objects regroups them and loses their separation and names. When the original objects are already meaningful, keep them or only rename them.
+
+For a shape split, leave out `segmentation_*`.
+
+```json
+{"asset_id": "my-gear", "revision": "EXACT_STATIC_REVISION", "operation": "segment"}
+```
+
+For named parts, the agent observes prepared views, names parts and selects points; GeoSAM2 propagates masks. **The end user is not required to draw masks/points.** Start from a completed static parent:
 
 ```sh
 uv run --no-sync python -m asset_auto.cli prepare-segment ASSET_ID REVISION --async
 uv run --no-sync python -m asset_auto.cli job JOB_ID
 ```
 
-The returned `context` is a hash-bound `.work/segment-contexts/.../context.json` with the source GLB, twelve views and geometry. Inspect 1024×1024 `color_0000.png` through `color_0011.png`, choose a useful `segmentation_view` (0–11), and specify actual original-resolution pixels. Replace these example coordinates:
+The returned `context` is a hash-bound `.work/segment-contexts/.../context.json` with the source GLB, twelve views and the ID of the job that rendered them. Inspect 1024×1024 `color_0000.png` through `color_0011.png`, choose a useful `segmentation_view` (0–11), and specify actual original-resolution pixels. Replace these example coordinates:
 
 ```json
 {
@@ -108,7 +127,7 @@ The returned `context` is a hash-bound `.work/segment-contexts/.../context.json`
 }
 ```
 
-Save `.work/segment.json`, then use `process-plan` and `process --async`. Positive points include a region; negative points exclude it. Convert displayed coordinates back to the original image scale if needed. Changed source/context files require new preparation.
+Save `.work/segment.json`, then use `process-plan` and `process --async`. Positive points include a region; negative points exclude it. Spread several points over each part: too few leave large areas unclassified, and a point on the background fails the job. Convert displayed coordinates back to the original image scale if needed. Changed source/context files require new preparation.
 
 Names are proposed semantics, not proof of correct segmentation. Retain uncertain faces in `unclassified`. This path preserves triangles, UVs, materials, normals and positions, reporting budget excess without automatic reduction. Inspect all overview and individual `part-previews.json` images for boundaries, overlap, missing regions and texture changes. Connectivity splits alone do not establish semantic parts.
 
@@ -171,13 +190,15 @@ uv run --no-sync python -m asset_auto.cli resume-process ASSET_ID REVISION --asy
 uv run --no-sync python -m asset_auto.cli job JOB_ID
 ```
 
-Resume the saved incomplete child using its exact provider/request/source/context. Keep local processing provenance separate from generation and retain verified intermediate outputs. Incomplete local inference may rerun when no reusable output exists. Explicit Tripo uses stage checkpoints and resumes known remote tasks; an unknown submission outcome requires reconciliation, not automatic POST retry. Completed revisions are not overwritten.
+Resume the saved incomplete child using its exact provider/request/source/context. Keep local processing provenance separate from generation and retain verified intermediate outputs. Local inference is continued by its recorded bridge job ID and never submitted again. Explicit Tripo uses stage checkpoints and resumes known remote tasks; an unknown submission outcome requires reconciliation, not automatic POST retry. Completed revisions are not overwritten.
 
 ## Review and recorded validation
 
 Choose purpose-specific criteria from [QUALITY](QUALITY.en.md). Optional assessment adds conditional loop/activity/root checks and critical renders, not automatic contact, naturalness or integration approval. Deliver Blend, GLB and findings; record only inspected images/playback as visual evidence. The shared viewer's static loading does not validate animation.
 
-Recorded local results:
+**2026-12-27, comfy-bridge 1.13.0:** four paths were run with a goblin model. Rigging finished for a one-mesh version (52 bones, 32 seconds) and a 36-object version (49 seconds, all 36 objects kept, no unweighted vertices). A shape split of the 36-object version regrouped it into 3 parts and lost the original names. Marking head, sack and body with a few points left 32,151 of 47,938 faces unclassified. This confirms that the paths run; part quality was not reviewed.
+
+The results below predate the bridge, when this repository installed the models itself:
 
 - GeoSAM2 preserved 18,984 triangles with ten agent-observed names plus `unclassified` (2,283 faces, about 12%). Five overviews and eleven part images were reviewed. Overall appearance was preserved, but missed/misclassified regions and open boundaries left semantic part quality a draft/failed visual review. The original model came from an earlier Tripo generation; this processing made no API calls. Static segmentation smoke checks preserved geometry/UV/material/normal/transforms and did not decimate over-budget assets.
 - SkinTokens on that zombie produced 46 bones, 15,741 weighted vertices and no unweighted vertices, with source hashes and five-view static appearance checked.

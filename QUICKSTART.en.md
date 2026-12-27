@@ -4,7 +4,7 @@
 
 If you forget model names or how to ask, use **`$3d-assets help`**. The [in-skill guide](.agents/skills/3d-assets/references/user-guide.en.md) explains defaults, explicit options and request examples without starting setup or generation. For VFX, ask **`$game-vfx help`**.
 
-The default workflow is **reference image → TRELLIS.2 → Blender processing → agent review → GLB delivery**. No engine or web viewer is required. On a new computer, complete [installation](INSTALL.md). Run the following commands from the runtime root.
+The default workflow is **reference image → TRELLIS.2 through comfy-bridge → Blender processing → agent review → GLB delivery**. No engine or web viewer is required. On a new computer, complete [installation](INSTALL.md). Run the following commands from the runtime root.
 
 For paid Tripo, explicitly request “Use Tripo3D” and follow the [Tripo guide](docs/TRIPO.en.md). One standard generation per requested asset is covered without repeated credit approval; `max_credits` is optional. A configured API key does not change the default TRELLIS workflow.
 
@@ -20,7 +20,7 @@ Do not replace inference by reconstructing the image from Blender primitives. Us
 uv run --no-sync python -m asset_auto.cli doctor
 ```
 
-The default path is comfy-bridge, so check `providers.local: true`. To run inference on this machine without a gateway, check `providers.trellis: true` and `models.missing: []` instead. Readiness is not successful inference. Missing Godot or a web build does not block the default workflow.
+Check `providers.local: true`. It means comfy-bridge and Blender are present; check the gateway connection with `comfy-bridge doctor --json`. Readiness is not successful inference. Missing Godot or a web build does not block the default workflow.
 
 Save the following as UTF-8 `.work/asset.json`, replacing `image` with the absolute path of a real reference. Forward slashes simplify Windows JSON paths.
 
@@ -38,7 +38,6 @@ Anything left out follows comfy-bridge's TRELLIS.2 defaults. Add only what you w
 - **Several directions:** replace `image` with `"views": {"front": "...", "back": "..."}`, 2–4 images including the front, one per direction. They need not be square; use the originals. Which side is `left`, and how to prepare the images, is in [generation choices](.agents/skills/3d-assets/references/generation.md#give-it-one-image-or-named-views).
 - **Faces and small patterns:** with one image, add `"atlas": 2048`. The default 1024 can smear them.
 - **Pixal3D:** add `"engine": "pixal3d"`.
-- **A machine without a gateway:** add `"provider": "trellis"`. It takes one image and runs at resolution 512 with a 1024 atlas unless told otherwise.
 
 Combining input images with `procedural` or `import` is rejected. Explicitly requested procedural recipes must specify `provider: "procedural"`.
 
@@ -53,7 +52,7 @@ Replace `JOB_ID` with the returned ID. `submitted` means the job started, not th
 
 The first revision under `.assets/my-chest-ai/REVISION/` contains:
 
-- `generation.json`, `comfy-bridge.json`, `bridge/`, `generated.glb`: the request, the submitted job ID, the bridge's records and the raw generated model. A direct `provider: "trellis"` run leaves `trellis.log` instead of the bridge records.
+- `generation.json`, `comfy-bridge.json`, `bridge/`, `generated.glb`: the request, the submitted job ID, the bridge's records and the raw generated model.
 - `source.blend`, `asset.glb`: processed authoring source and delivery file.
 - `inspection.json` and five overview PNGs: measurements and review images.
 - `manifest.json`: provider, request, hashes and tool provenance.
@@ -109,7 +108,9 @@ GLB is **Y-up in meters**; Blender authoring/inspection coordinates are **Z-up i
 
 Keep static props unrigged. Use [object keyframes](docs/BLENDER.en.md#scripted-editing) for rigid moving parts. For deformation, use an existing rig or [SkinTokens draft](docs/CHARACTERS.en.md#rigging), then refine rigs/weights/motion in Blender.
 
-Local `process` adds `idle`, `walk` or `run` while preserving other clips. Use [merge-animations](docs/BLENDER.en.md#several-motions-in-one-glb) for compatible separate outputs. The agent observes model data to create bone maps and segmentation points; it does not make the user annotate. Install only required models. Paid Tripo processing needs explicit selection.
+Local `process` adds `idle`, `walk` or `run` while preserving other clips. Use [merge-animations](docs/BLENDER.en.md#several-motions-in-one-glb) for compatible separate outputs. Inference for rigging and segmentation runs in comfy-bridge; the agent observes model data to create bone maps and segmentation points and does not make the user annotate. Paid Tripo processing needs explicit selection.
+
+For human motion, see [making human motion](docs/MOTION.en.md). State only the goal of the motion; the agent chooses whether to take it from a video, make it from text or build it itself.
 
 Follow [per-clip completion](docs/QUALITY.en.md#complete-each-requested-clip) for multiple motions. Declare intended clip edits and use [compare-animations](docs/BLENDER.en.md#editing-one-clip-and-comparing-preservation) to check untouched timing/channel/model data. For surfaces damaged during processing, locate the first failing stage using the [finishing guide](docs/FINISHING.en.md).
 
@@ -139,9 +140,11 @@ Open the [local viewer](http://127.0.0.1:8765/), refresh the library, select an 
 
 > `$3d-assets` Rig this character and add walking. Inspect the actual arm and leg deformation.
 
-> `$3d-assets` Use Kimodo to make this rigged character wave. Keep existing clips, add the new one to the same GLB, and inspect important moments from front, side and back.
+> `$3d-assets` Make a video of this character smashing a rock with a hammer, then give it that motion. Refine it side by side with the video.
 
-Kimodo is selected only by an explicit request. That task can include setup/inference without repeated confirmation. Generic animation requests use existing clips, authoring or presets. See [Kimodo](docs/KIMODO.en.md) for encoder access and commands; contacts, grips and loops require review and correction after generation.
+> `$3d-assets` Put the dance from this video on this character. Keep the existing clips and add it to the same GLB.
+
+To choose the method, add “with GEM-X”, “with Kimodo” or “build it yourself”. Automatically extracted motion is a draft; ground contact, hands and loops are reviewed and corrected.
 
 > `$3d-assets` Animate this Tripo-generated drone hovering without a rig. Keep idle on the existing character, add a wave, and merge run into the same GLB.
 
