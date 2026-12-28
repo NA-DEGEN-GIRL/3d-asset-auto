@@ -80,6 +80,7 @@ def capabilities(root):
     ]
     missing = [n for n in required if not (model_dir(root) / f"{n}.gguf").is_file()]
     result["providers"]["procedural"] = result["tools"]["blender"]["available"]
+    result["providers"]["script"] = result["tools"]["blender"]["available"]
     result["providers"]["trellis"] = (
         result["tools"]["trellis"]["available"] and result["tools"]["blender"]["available"] and not missing
     )
@@ -106,6 +107,8 @@ def capabilities(root):
                   "engines": ["trellis", "pixal3d"], "default_engine": "trellis", "gateway_checked": False},
         "trellis": {"multiview": False, "local": True, "backend": "direct trellis.cpp"},
         "tripo": {"multiview": True, "local": False},
+        "script": {"local": True, "backend": "Blender", "command": "blender-build",
+                   "methods": ["artwork", "relief", "rule"]},
     }
     # Rigging, part masks and human motion are bridge tasks, like generation.
     bridge = {"available": result["providers"]["local"], "provider": "local", "through": "comfy-bridge",

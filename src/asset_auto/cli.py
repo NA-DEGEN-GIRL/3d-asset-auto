@@ -153,10 +153,9 @@ def main():
             if args.background:
                 result = jobs.submit(root, args.command, request.model_dump())
             else:
-                from .authoring import edit_in_blender, merge_animations
+                from .authoring import start
 
-                author = edit_in_blender if args.command == "blender-edit" else merge_animations
-                result = author(root, request)
+                result = start(root, request, args.command)
         elif args.command in jobs.AUTHORING_RESUMES:
             payload = {"asset_id": args.asset_id, "revision": args.revision}
             if args.background:

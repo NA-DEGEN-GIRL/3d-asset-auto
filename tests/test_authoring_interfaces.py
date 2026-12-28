@@ -9,6 +9,10 @@ from asset_auto import cli, jobs, settings
 from asset_auto.store import read_json, write_json
 
 REQUESTS = {
+    "blender-build": {
+        "asset_id": "character", "revision": "r-parent", "script": ".work/build #01.py", "method": "artwork",
+        "reason": "The drawing is the look", "inputs": {"art": ".work/art #01.png"}, "parameters": {"span": 1.5},
+    },
     "blender-edit": {
         "asset_id": "character", "revision": "r-parent", "script": ".work/author #01.py",
         "parameters": {"clip": "wave", "loops": 2}, "preview_clips": ["wave"],
@@ -27,14 +31,11 @@ def authoring_api(monkeypatch):
     calls = []
     module = ModuleType("asset_auto.authoring")
 
-    def author(operation):
-        def run(root, request, *, on_revision=None):
-            calls.append((operation, root, request.model_dump()))
-            if on_revision is not None:
-                on_revision({"asset_id": request.asset_id, "revision": "r-new", "operation": f"resume-{operation}"})
-            return {"asset_id": request.asset_id, "revision": "r-new", "operation": operation}
-
-        return run
+    def start(root, request, operation, *, on_revision=None):
+        calls.append((operation, root, request.model_dump()))
+        if on_revision is not None:
+            on_revision({"asset_id": request.asset_id, "revision": "r-new", "operation": f"resume-{operation}"})
+        return {"asset_id": request.asset_id, "revision": "r-new", "operation": operation}
 
     def validate(root, asset_id, revision, *, operation=None):
         calls.append(("validate", root, asset_id, revision, operation))
@@ -44,8 +45,7 @@ def authoring_api(monkeypatch):
         calls.append(("resume", root, asset_id, revision, operation))
         return {"asset_id": asset_id, "revision": revision, "operation": operation}
 
-    module.edit_in_blender = author("blender-edit")
-    module.merge_animations = author("merge-animations")
+    module.start = start
     module.validate_resume = validate
     module.resume_authoring = resume
     monkeypatch.setitem(sys.modules, "asset_auto.authoring", module)
@@ -98,11 +98,11 @@ def test_invalid_authoring_request_never_spawns_worker(tmp_path, monkeypatch, op
 def test_failed_authoring_job_retains_recovery_revision(tmp_path, monkeypatch, authoring_api, operation):
     module, _ = authoring_api
 
-    def interrupted(root, request, *, on_revision):
+    def interrupted(root, request, operation, *, on_revision):
         on_revision({"asset_id": request.asset_id, "revision": "r-pending", "operation": f"resume-{operation}"})
         raise RuntimeError("Local worker interrupted after checkpoint creation")
 
-    monkeypatch.setattr(module, "edit_in_blender" if operation == "blender-edit" else "merge_animations", interrupted)
+    monkeypatch.setattr(module, "start", interrupted)
     write_json(jobs.job_dir(tmp_path, "failed-author") / "job.json", {
         "state": "queued", "operation": operation, "payload": REQUESTS[operation],
     })
@@ -175,6 +175,8 @@ def test_capabilities_distinguish_general_authoring_from_biped_presets(tmp_path,
     assert result["rigging"]["available"] is result["segmentation"]["available"] is False
     assert result["animation"]["human_motion"]["available"] is False
     animation = result["animation"]
+    assert result["providers"]["script"] is blender_available
+    assert result["provider_features"]["script"]["command"] == "blender-build"
     assert "clips_per_request" not in animation
     assert animation["preset_clips_per_request"] == 1
     assert "preserving other clips" in animation["preset_behavior"]
@@ -197,10 +199,9 @@ def test_authoring_mcp_stdio_exposes_tools_and_rejects_invalid_requests(tmp_path
         async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
             await session.initialize()
             listing = await session.list_tools()
-            assert {"edit_in_blender", "merge_asset_animations", "resume_blender_edit", "resume_animation_merge"} <= {
-                tool.name for tool in listing.tools
-            }
-            for tool in ("edit_in_blender", "merge_asset_animations"):
+            assert {"build_in_blender", "edit_in_blender", "merge_asset_animations", "resume_blender_build",
+                    "resume_blender_edit", "resume_animation_merge"} <= {tool.name for tool in listing.tools}
+            for tool in ("build_in_blender", "edit_in_blender", "merge_asset_animations"):
                 result = await session.call_tool(tool, {"request": {"asset_id": "character", "revision": "r1"}})
                 assert result.isError
             assert not (tmp_path / ".assets").exists()

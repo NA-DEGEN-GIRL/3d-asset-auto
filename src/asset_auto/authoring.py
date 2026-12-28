@@ -1,4 +1,4 @@
-"""Immutable local Blender authoring and compatible GLB animation assembly."""
+"""Immutable local Blender authoring, assets built by script and compatible GLB animation assembly."""
 
 from __future__ import annotations
 
@@ -10,11 +10,11 @@ from pathlib import Path
 from filelock import FileLock
 
 from . import pipeline
-from .models import AssetSpec, BlenderEditRequest, MergeAnimationsRequest
+from .models import AssetSpec, BlenderBuildRequest, BlenderEditRequest, MergeAnimationsRequest
 from .settings import executable
 from .store import Store, child, read_json, write_json
 
-MODELS = {"blender-edit": BlenderEditRequest, "merge-animations": MergeAnimationsRequest}
+MODELS = {"blender-build": BlenderBuildRequest, "blender-edit": BlenderEditRequest, "merge-animations": MergeAnimationsRequest}
 
 
 def sha256(path):
@@ -67,17 +67,36 @@ def validate_resume(root, asset_id, revision, *, operation=None):
     return record
 
 
+def script_inputs(root, request):
+    """The files a script reads. A finished part from this library keeps a link to its revision."""
+    library = (root / ".assets").resolve()
+    for name, value in request.inputs.items():
+        path = Path(value).expanduser()
+        path = (path if path.is_absolute() else root / path).resolve()
+        if not path.is_file():
+            raise ValueError(f"Script input {name!r} is not a file: {path}")
+        origin = expected = None
+        if path.name in ("asset.glb", "source.blend") and path.is_relative_to(library) and (path.parent / "manifest.json").is_file():
+            origin = {"asset_id": path.parent.parent.name, "revision": path.parent.name, "file": path.name}
+            expected = read_json(path.parent / "manifest.json")["files"][path.name]["sha256"]
+        yield name, path, origin, expected
+
+
 def start(root, request, operation, *, on_revision=None):
-    source, parent, digest = pipeline.completed_source(root, request.asset_id, request.revision)
+    build, edit = operation == "blender-build", operation == "blender-edit"
+    if request.revision is not None:
+        source, parent, digest = pipeline.completed_source(root, request.asset_id, request.revision)
     executable(root, "blender")
     # Resolve every input before creating a partial revision.
-    resolved = []
-    if operation == "blender-edit":
+    resolved, files = [], []
+    if build or edit:
         script = pipeline.input_path(root, request.script, {".py"})
+        files = list(script_inputs(root, request))
+    if edit:
         scene = source.parent / "source.blend"
         if sha256(scene) != parent["files"]["source.blend"]["sha256"]:
             raise ValueError("Source Blend changed after completion; import changes as a new revision first")
-    else:
+    elif not build:
         for item in request.sources:
             if item.path:
                 path = pipeline.input_path(root, item.path, {".glb"})
@@ -87,12 +106,17 @@ def start(root, request, operation, *, on_revision=None):
                 path, _, source_digest = pipeline.completed_source(root, item.asset_id, item.revision)
                 resolved.append((path, {"asset_id": item.asset_id, "revision": item.revision, "file": "asset.glb"}, source_digest))
     revision, out = Store(root).new_revision(request.asset_id)
-    origin = {"asset_id": request.asset_id, "revision": request.revision, "file": "asset.glb"}
-    inputs = [snapshot(source, out, "input.glb", origin=origin, expected=digest)]
-    if operation == "blender-edit":
+    inputs = []
+    if not build:  # A build starts from an empty scene; an earlier revision is only its parent.
+        origin = {"asset_id": request.asset_id, "revision": request.revision, "file": "asset.glb"}
+        inputs.append(snapshot(source, out, "input.glb", origin=origin, expected=digest))
+    if edit:
         inputs.append(snapshot(scene, out, "input.blend", origin=origin | {"file": "source.blend"},
                                expected=parent["files"]["source.blend"]["sha256"]))
+    if build or edit:
         inputs.append(snapshot(script, out, "script.py"))
+        inputs.extend(snapshot(path, out, f"input-{name}{path.suffix.lower()}", origin=came_from, expected=expected) | {"name": name}
+                      for name, path, came_from, expected in files)
     else:
         inputs.extend(snapshot(path, out, f"animation-{index}.glb", origin=source_origin, expected=expected)
                       for index, (path, source_origin, expected) in enumerate(resolved))
@@ -106,6 +130,10 @@ def start(root, request, operation, *, on_revision=None):
         return resume_authoring(root, request.asset_id, revision, operation=operation)
     except Exception as error:
         raise RuntimeError(f"{error} (asset_id={request.asset_id}, revision={revision}; resume-{operation})") from error
+
+
+def build_in_blender(root, request: BlenderBuildRequest, *, on_revision=None):
+    return start(root, request, "blender-build", on_revision=on_revision)
 
 
 def edit_in_blender(root, request: BlenderEditRequest, *, on_revision=None):
@@ -123,19 +151,26 @@ def resume_authoring(root, asset_id, revision, *, operation=None):
         if (out / "manifest.json").exists():
             return read_json(out / "manifest.json")
         operation = record["operation"]
+        build = operation == "blender-build"
         request = MODELS[operation].model_validate(record["request"])
-        _, parent, _ = pipeline.completed_source(root, asset_id, request.revision)
-        spec = AssetSpec.model_validate(parent["spec"])
-        spec.triangle_budget = getattr(request, "triangle_budget", None) or parent["inspection"]["triangle_budget"]
+        if build:
+            spec = AssetSpec(asset_id=asset_id, provider="script", prompt=request.description, triangle_budget=request.triangle_budget)
+        else:
+            _, parent, _ = pipeline.completed_source(root, asset_id, request.revision)
+            spec = AssetSpec.model_validate(parent["spec"])
+            spec.triangle_budget = getattr(request, "triangle_budget", None) or parent["inspection"]["triangle_budget"]
         worker = {"output": str(out), "triangle_budget": spec.triangle_budget, "target_height": None,
                   "character": True, "require_rig": False, "rename_animation": False,
                   "preview_clips": request.preview_clips, "binding_sha256": record["binding_sha256"]}
-        if operation == "blender-edit":
-            worker.update(authoring=True, source=str(out / "input.blend"), script=str(out / "script.py"),
-                          parameters=request.parameters, preserve_animations=request.preserve_animations,
+        if build or operation == "blender-edit":
+            worker.update(authoring=True, source=None if build else str(out / "input.blend"), script=str(out / "script.py"),
+                          inputs={item["name"]: str(out / item["file"]) for item in record["inputs"] if "name" in item},
+                          parameters=request.parameters, preserve_animations=not build and request.preserve_animations,
                           require_animation=request.require_animation)
             pipeline.blender(root, worker, out)
             processing = read_json(out / "authoring.json")
+            if build:
+                processing.update(method=request.method, reason=request.reason)
         else:
             from .animation_merge import merge
 

@@ -4,7 +4,9 @@
 
 Local tools for asking an LLM to generate, edit and review 3D assets. The default workflow is **reference image → generation through comfy-bridge (TRELLIS.2) → Blender processing → agent review of measurements and renders, with necessary corrections → GLB delivery**. A destination game project is optional. The whole process and its defaults are in the [flow chart below](#flow-and-defaults).
 
-New meshes use TRELLIS.2 by default. **Tripo is a paid alternative only when the user explicitly selects Tripo/Tripo3D.** A configured key, missing GPU or failed local inference does not select it automatically. Do not replace requested image-to-3D inference with Blender primitives reconstructed from the reference. Procedural generation requires an explicit request; supplied meshes and existing revisions can be edited without generating a new mesh.
+**For a new model the agent first chooses the way that suits each part.** Forms that the eye judges, such as characters, statues and furniture, are generated with TRELLIS.2, and so is anything in doubt. Parts whose drawing is their look (wings, banners), whose form a picture states (emblems, pixel art) or that numbers settle (modular walls, voxels) are made by code. Say “by code” or “generate it” and that is followed. See [what is made by code](.agents/skills/3d-assets/references/user-guide.en.md#what-is-made-by-code).
+
+**Tripo is a paid alternative only when the user explicitly selects Tripo/Tripo3D.** A configured key, missing GPU or failed local inference does not select it automatically. A failed generation is not replaced with Blender primitives that resemble the reference either. Supplied meshes and existing revisions can be edited without generating a new mesh.
 
 The agent uses a supplied image or prepares one with the `hub-imagegen` skill. This runtime does not include a text-to-image service. **Godot checks are for relevant destination projects; an interactive viewer or browser check requires a user request.** The default review uses local renders without a browser.
 
@@ -20,48 +22,67 @@ Saying the words in quotes takes that path. Otherwise the path marked “default
 Request
  │
  ▼
-[Agent] sets the goal and acceptance criteria, chooses a method
- │
- ├─ default ────────────── comfy-bridge: generation (default TRELLIS.2 / "with Pixal3D")
- ├─ "with Tripo" ───────── Tripo API: generation (paid, default H3.5 / "with H3.1")
- ├─ "build it directly" ── agent models in Blender (default: up to 6 compared rounds)
- └─ existing file ──────── import
+[Agent] sets the goal and acceptance criteria
  │
  ▼
-[Blender] clean up · render · check → save a new revision   ◀── every ↩ below returns here
+[Agent] asks for each part "what decides its form?" → says the way and the reason in one line and starts
+ │
+ │  Ways the agent chooses itself ("generate it" or "by code" is followed)
+ ├─ the eye, or in doubt ─────────── generation (default): characters, creatures, statues, furniture, weapons
+ │   ├ reference image ───────────── the supplied one, otherwise made with hub-imagegen
+ │   ├ model ─────────────────────── comfy-bridge: TRELLIS.2 / "with Pixal3D"
+ │   └ voxel or faceted style ────── a script converts the generated model
+ ├─ a drawing on something thin ──── code, artwork: laid on a bent surface (wings, banners, capes)
+ ├─ a picture that states the form ─ code, relief: from outline, pixels or heights (emblems, pixel art)
+ ├─ sizes, grid, repetition ──────── code, rule: computed from numbers (modular walls, voxel chests, gems)
+ │
+ │  Ways taken only when you say so
+ ├─ "with Tripo" ─────────────────── Tripo API: generation (paid, default H3.5 / "with H3.1")
+ ├─ "build it directly" ──────────── agent models in Blender (default: up to 6 compared rounds)
+ │
+ └─ existing file ────────────────── import
+ │
+ ▼
+[Blender] join parts · clean up · render · check → save a new revision   ◀── every ↩ below returns here
  │
  ▼
 [Agent] looks at the result and decides
  │
- ├─ fix the model ──────── agent edits in Blender and reports the flaws it leaves
- │   ├ default ─────────── only what fails the requested use ↩
- │   ├ "fix what's wrong"  also faults anyone would notice ↩
- │   ├ "refine it" ─────── the whole look, compared with the original ↩
- │   └ "as generated" ──── no changes
+ ├─ fix a generated model ────────── agent edits in Blender and reports the flaws it leaves
+ │   ├ default ───────────────────── only what fails the requested use ↩
+ │   ├ "fix what's wrong" ────────── also faults anyone would notice ↩
+ │   ├ "refine it" ───────────────── the whole look, compared with the original ↩
+ │   └ "as generated" ────────────── no changes
+ │
+ ├─ fix a part made by code ──────── correct the script or the picture and run it again ↩
+ │   └ code the agent chose still looks wrong after about three corrections → generate it and say so ↩
  │
  ├─ needs a rig
- │   ├ default ─────────── comfy-bridge: SkinTokens ↩
- │   └ "with Tripo" ────── Tripo API: rigging (paid) ↩
+ │   ├ default ───────────────────── comfy-bridge: SkinTokens ↩
+ │   └ "with Tripo" ──────────────── Tripo API: rigging (paid) ↩
  │
  ├─ split into parts
- │   ├ by meaning ──────── agent points at the parts → comfy-bridge: GeoSAM2 ↩
- │   ├ by shape ────────── comfy-bridge: automatic split ↩
- │   └ "with Tripo" ────── Tripo API: segmentation (paid) ↩
+ │   ├ by meaning ────────────────── agent points at the parts → comfy-bridge: GeoSAM2 ↩
+ │   ├ by shape ──────────────────── comfy-bridge: automatic split ↩
+ │   └ "with Tripo" ──────────────── Tripo API: segmentation (paid) ↩
  │
- ├─ needs motion ───────── only the goal is set, the agent picks the method (a named method is followed)
- │   ├ video ───────────── comfy-bridge: GEM-X ↩
- │   ├ text ────────────── comfy-bridge: Kimodo ↩
- │   ├ join two motions ── comfy-bridge: transition ↩
- │   ├ own work ────────── agent watches a video and animates in Blender ↩
- │   └ "with Tripo" ────── Tripo API: motion preset (paid, only on a Tripo rig) ↩
+ ├─ needs human motion ───────────── only the goal is set, the agent picks the method (a named method is followed)
+ │   ├ video ─────────────────────── comfy-bridge: GEM-X ↩
+ │   ├ text ──────────────────────── comfy-bridge: Kimodo ↩
+ │   ├ join two motions ──────────── comfy-bridge: transition ↩
+ │   ├ own work ──────────────────── agent watches a video and animates in Blender ↩
+ │   └ "with Tripo" ──────────────── Tripo API: motion preset (paid, only on a Tripo rig) ↩
  │
- ├─ hair on request ────── AnyHair (not through the bridge) → wind video / Unreal file
+ ├─ hair on request ──────────────── AnyHair (not through the bridge) → wind video / Unreal file
  │
- └─ accepted ───────────── GLB delivery
+ └─ accepted ─────────────────────── GLB delivery
 ```
+
+**The colour and surface of parts made by code** are chosen and mixed by the agent: numbers for simple materials such as metal or gems, formulas for simple patterns, and pictures from `hub-imagegen` for drawings and for wood or stone. A generated model gets its shape and texture together. **A failed generation or an unreachable server is no reason to switch to code.**
 
 | Step | When you say nothing | Ways to change it |
 | --- | --- | --- |
+| The way it is made | The agent chooses per part and says so in one line. In doubt it generates | “make it by code”, “generate it” |
 | New model | TRELLIS.2, about 30,000 triangles, 1024 texture (2048 with several views). The agent raises it to 2048 for faces and small patterns | “with Pixal3D”, “10,000 triangles”, “maximum quality” |
 | New model, Tripo | H3.5 with texture and PBR, at most 40,000 triangles. **Estimated 40 credits** | “with H3.1” (estimated 30 credits) |
 | Fixing a generated model | Only what fails the requested use, in one small repair. Face, proportions and textures stay, and flaws are reported | “as generated”, “fix whatever is wrong”, “refine it” |
@@ -110,7 +131,7 @@ To delegate installation, provide the repository URL and ask:
 | --- | --- |
 | Default image-to-3D | TRELLIS.2 (default) or Pixal3D from one reference image or 2–4 directions including the front, submitted through comfy-bridge to your own Comfy3D gateway |
 | Explicit Tripo generation | One image or 2–4 named views including the front; paid standard PBR generation |
-| Procedural modeling | Explicitly requested blockouts or dimension-based assemblies |
+| Parts made by code | Chosen by the agent per part, or on “by code”. Moving surfaces that carry a drawing, solids from a picture's outline, pixels or heights, and geometry computed from sizes and rules. Can also turn a generated model into voxel or faceted style; [method and examples](.agents/skills/3d-assets/references/code-built.md) |
 | Direct modelling (explicit) | Build from nothing with a Blender script and correct it against the reference through the same camera. At most 6 rounds by default, a chosen number, or unlimited until a separate judge finds the criteria met. The same loop can refine weak parts of a generated model; [method and comparison](.agents/skills/3d-assets/references/direct-modelling.md) |
 | Import | GLB/Blend; `character` preserves rigs/clips, `animated` preserves unrigged object/morph clips |
 | Static edits | Named-object rename, size, position, material, normals and small-gap welding |
@@ -160,6 +181,8 @@ Inspect the completed local PNGs and deliver the GLB/source. For a requested web
 Example requests after connecting the skill:
 
 > `$3d-assets` Make a wooden treasure chest within 12,000 triangles. Inspect the renders and deliver a GLB.
+
+> `$3d-assets` Make phoenix wings to wear on the back, with splendid feathers and a wing beat.
 
 > `$3d-assets` Change only the grip of this existing sword to burgundy and preserve the previous revision.
 

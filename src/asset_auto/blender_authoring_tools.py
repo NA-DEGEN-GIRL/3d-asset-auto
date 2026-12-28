@@ -8,6 +8,7 @@ from pathlib import Path
 
 import blender_character_worker as character
 import bpy
+from blender_build_tools import BuildTools
 
 
 def action_curves(action):
@@ -21,6 +22,76 @@ def action_curves(action):
     else:
         for curve in action.fcurves:
             yield 0, curve
+
+
+def make_exportable():
+    """Turn what a build script left in the scene into meshes a GLB can carry, and name what it cannot.
+
+    Curves, text and metaballs become meshes and modifiers are applied, except armatures. Hidden shapes are
+    helpers, such as the cutter of a Boolean, and are left out. Shader nodes that have no glTF counterpart only
+    get a warning: their look has to be computed into an image by the script.
+    """
+    scene, changed, lost, shapes = bpy.context.scene, {}, [], {"MESH", "CURVE", "SURFACE", "FONT", "META"}
+    helpers = {obj for obj in scene.objects
+               if obj.type in shapes and (obj.hide_render or obj.hide_viewport or obj.hide_get())}
+    armatures = [(modifier, modifier.show_viewport) for obj in scene.objects for modifier in obj.modifiers
+                 if modifier.type == "ARMATURE"]
+    for modifier, _ in armatures:
+        modifier.show_viewport = False  # The pose belongs to the rig, not to the applied shape.
+    # Evaluate everything first: modifiers may point at other objects that change too.
+    graph, applied, others = bpy.context.evaluated_depsgraph_get(), [], []
+    scattered = sorted({each.parent.original.name for each in graph.object_instances if each.is_instance
+                        and each.parent.type in {"MESH", "EMPTY"} and each.parent.original not in helpers})
+    if scattered:
+        raise ValueError(f"{scattered}: instances do not reach the GLB; make them real, such as with a Realize Instances node")
+    for obj in scene.objects:
+        stack = [modifier.type for modifier in obj.modifiers if modifier.type != "ARMATURE"]
+        if obj.type not in shapes or obj in helpers or obj.type == "MESH" and not stack:
+            continue
+        if obj.type == "MESH" and obj.data.shape_keys:
+            raise ValueError(f"{obj.name}: apply its modifiers {stack} before adding shape keys")
+        evaluated = obj.evaluated_get(graph)
+        if obj.type != "MESH":
+            mesh = evaluated.to_mesh()
+            if mesh is not None and mesh.polygons:  # Otherwise a bare line, such as the path of a motion.
+                others.append(obj)
+            evaluated.to_mesh_clear()
+            continue
+        mesh = bpy.data.meshes.new_from_object(evaluated, preserve_all_data_layers=True, depsgraph=graph)
+        if not mesh.polygons:
+            raise ValueError(f"{obj.name}: its modifiers {stack} leave no faces")
+        applied.append((obj, mesh, stack))
+    for modifier, shown in armatures:
+        modifier.show_viewport = shown
+    for obj, mesh, stack in applied:
+        mesh.name, obj.data = obj.data.name, mesh
+        for modifier in [m for m in obj.modifiers if m.type != "ARMATURE"]:
+            obj.modifiers.remove(modifier)
+        changed[obj.name] = stack
+    if others:  # In place, so that keyframes, constraints and children stay with the object.
+        changed.update((obj.name, [obj.type]) for obj in others)
+        bpy.ops.object.select_all(action="DESELECT")
+        for obj in others:
+            obj.select_set(True)
+        bpy.context.view_layer.objects.active = others[0]
+        bpy.ops.object.convert(target="MESH")
+    for obj in helpers:
+        if obj.type != "MESH":  # Left in the scene, for it does not reach the GLB by itself.
+            continue
+        if obj.children:
+            raise ValueError(f"{obj.name} is hidden but has children; use an Empty as their parent")
+        changed[obj.name] = ["hidden, left out"]
+        bpy.data.objects.remove(obj, do_unlink=True)
+    bpy.context.view_layer.update()
+    for material in {slot.material for obj in character.meshes() for slot in obj.material_slots if slot.material}:
+        nodes = material.node_tree.nodes if material.use_nodes else ()
+        missing = sorted({node.bl_label for node in nodes if node.bl_idname in {"ShaderNodeBump", "ShaderNodeValToRGB"}
+                          or node.bl_idname.startswith("ShaderNodeTex")
+                          and node.bl_idname not in {"ShaderNodeTexImage", "ShaderNodeTexCoord"}})
+        if missing:
+            lost.append(f"Material {material.name!r}: {', '.join(missing)} nodes do not reach the GLB; "
+                        "compute the result into an image")
+    return {"changed": changed, "lost": sorted(lost)}
 
 
 def stash_action(owner, name=None):
@@ -49,12 +120,13 @@ def stash_action(owner, name=None):
     return action
 
 
-class AuthoringContext:
+class AuthoringContext(BuildTools):
     """Injected as the global ``context`` in the snapshotted authoring script.
 
     Coordinates are Blender Z-up meters. ``objects`` maps actual scene names to
     bpy objects, and ``armatures`` lists current armatures. ``parameters`` is the
-    request's JSON dictionary. Source/output are absolute pathlib Paths.
+    request's JSON dictionary, ``inputs`` its named files as Paths. Source/output
+    are absolute pathlib Paths; a build from an empty scene has no source.
 
     Call ``capture_rest`` after deliberate object rest-transform or default morph
     edits and before keyframing them. Rig edit-mode changes, mesh coordinates,
@@ -62,12 +134,14 @@ class AuthoringContext:
     objects/morphs/bones to captured defaults without deleting their clips.
     ``new_action`` avoids name collisions and stores prior clips. Direct bpy is
     also supported; scripts must retain correctly bound actions/slots themselves.
+    BuildTools adds shapes from pictures and rules.
     """
 
-    def __init__(self, source, output, parameters):
-        self.source = Path(source).resolve()
+    def __init__(self, source, output, parameters, inputs=None):
+        self.source = Path(source).resolve() if source is not None else None
         self.output = Path(output).resolve()
         self.parameters = deepcopy(parameters)
+        self.inputs = {name: Path(path) for name, path in (inputs or {}).items()}
 
     @property
     def objects(self):
@@ -105,7 +179,7 @@ class AuthoringContext:
         return stash_action(owner, name)
 
     def new_action(self, owner, name):
-        """Start a unique named clip on an object or mesh shape-key datablock."""
+        """Start a unique named clip on an object or mesh shape-key datablock, or on a list of them."""
         if not isinstance(name, str) or not name.strip():
             raise ValueError("A nonempty action name is required")
         if bpy.data.actions.get(name) is not None:
@@ -116,11 +190,12 @@ class AuthoringContext:
         # Existing objects retain their explicit/source rest defaults.
         character._preview_defaults.update(previous)
         self.reset_pose()
-        animation = owner.animation_data_create()
         action = bpy.data.actions.new(name)
         action.use_fake_user = True
-        animation.action = action
-        animation.action_slot = action.slots.new(owner.id_type, owner.name)
+        for each in owner if isinstance(owner, (list, tuple)) else [owner]:
+            animation = each.animation_data_create()
+            animation.action = action
+            animation.action_slot = action.slots.new(each.id_type, each.name)
         return action
 
     def bake_action(self, owner, name, frame_start, frame_end, *, only_selected=False, clear_constraints=True):

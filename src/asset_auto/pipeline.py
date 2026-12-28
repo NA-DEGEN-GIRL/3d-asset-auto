@@ -184,7 +184,13 @@ def finalize(root, spec, revision, out, parent=None, edits=None, processing=None
     return manifest
 
 
+def check_generator(spec):
+    if spec.provider == "script":
+        raise ValueError("provider script records what blender-build made; submit a blender-build request instead")
+
+
 def generate(root: Path, spec: AssetSpec, *, on_revision=None):
+    check_generator(spec)
     store = Store(root)
     revision, out = store.new_revision(spec.asset_id)
     if spec.provider == "tripo":

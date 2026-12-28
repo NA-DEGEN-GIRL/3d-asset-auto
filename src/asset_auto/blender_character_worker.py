@@ -30,12 +30,22 @@ def meshes():
 static_worker.meshes = meshes
 
 
-def load_character(source):
+def register_rest_properties():
     if not hasattr(bpy.types.Object, "gltf2_animation_rest"):
         # Also recognize rest-state properties in .blend files saved after a glTF import.
         from io_scene_gltf2.blender.com.gltf2_blender_ui import anim_ui_register
 
         anim_ui_register()
+
+
+def empty_scene():
+    register_rest_properties()
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    capture_preview_defaults()
+
+
+def load_character(source):
+    register_rest_properties()
     if Path(source).suffix.lower() == ".blend":
         bpy.ops.wm.open_mainfile(filepath=str(source), load_ui=False)
     else:

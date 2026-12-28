@@ -58,7 +58,7 @@ uv run --no-sync python scripts/bootstrap.py --only blender
 
 ## Missing reference or old procedural requests
 
-Omitted provider means `local`, TRELLIS.2 through comfy-bridge; provide a real `image` path, or `views` for several directions. Combining an image with `procedural`/`import` is rejected. Use a procedural recipe only for an explicitly requested procedural task. Saved revisions include their provider, so edits of old assets are unaffected by this default.
+Omitted provider means `local`, TRELLIS.2 through comfy-bridge; provide a real `image` path, or `views` for several directions. Combining an image with `procedural`/`import` is rejected. `provider: "procedural"` only runs an existing recipe of primitives; new parts made from a picture or numbers use [`blender-build`](../.agents/skills/3d-assets/references/code-built.md). Saved revisions include their provider, so edits of old assets are unaffected by this default.
 
 ## Download 403 or checksum mismatch
 

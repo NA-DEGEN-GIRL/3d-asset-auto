@@ -12,7 +12,7 @@ For paid Tripo, explicitly request “Use Tripo3D” and follow the [Tripo guide
 
 Use a supplied image or have the agent prepare one with the `hub-imagegen` skill. The runtime's `prompt` field does not generate an image. If neither an image nor a suitable tool is available, report the missing reference.
 
-Do not replace inference by reconstructing the image from Blender primitives. Use TRELLIS or explicitly selected Tripo. Procedural generation is an explicitly requested alternative.
+Do not replace inference by reconstructing the image from Blender primitives. Use TRELLIS or explicitly selected Tripo. Parts whose form a picture or numbers decide, such as wings, emblems and modular walls, are [made by code](.agents/skills/3d-assets/references/user-guide.en.md#what-is-made-by-code) instead: the agent then writes a script and runs `blender-build` in place of steps 2 and 3 below.
 
 ## 2. Save a generation request
 
@@ -139,6 +139,8 @@ Open the [local viewer](http://127.0.0.1:8765/), refresh the library, select an 
 If you say nothing about fixes, only what fails the requested use is repaired and the rest is reported. [How far a model is changed](.agents/skills/3d-assets/references/user-guide.en.md#how-far-a-generated-model-is-changed) explains the choices from “as generated” to “refine it”.
 
 > `$3d-assets` Create a wooden chest for this project. Prepare a reference image, generate it with TRELLIS, and inspect the actual result.
+
+> `$3d-assets` Make a metal wall ornament from this guild emblem PNG. The holes must stay open.
 
 > `$3d-assets` Use Tripo3D with these front/back images and deliver the GLB with your review findings.
 

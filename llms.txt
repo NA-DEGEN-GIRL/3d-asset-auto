@@ -1,6 +1,6 @@
 # 3D Asset Auto
 
-> Local-first 3D asset runtime: reference image → TRELLIS.2 through comfy-bridge → Blender → agent inspection and correction as far as requested → GLB. comfy-bridge runs all local AI inference (generation, rig drafts, part segmentation, motion drafts) except the optional hair tool; the agent judges and edits. For human motion the agent chooses the means: GEM-X from a video, Kimodo from text, or its own work. Tripo is used only when explicitly selected by the user. Godot checks are project-dependent and interactive viewers require a user request.
+> Local-first 3D asset runtime: reference image → TRELLIS.2 through comfy-bridge → Blender → agent inspection and correction as far as requested → GLB. The agent first chooses per part: forms the eye judges are generated (default), parts whose form a picture or numbers decide are made by its own Blender script. comfy-bridge runs all local AI inference (generation, rig drafts, part segmentation, motion drafts) except the optional hair tool; the agent judges and edits. For human motion the agent chooses the means: GEM-X from a video, Kimodo from text, or its own work. Tripo is used only when explicitly selected by the user. Godot checks are project-dependent and interactive viewers require a user request.
 
 Human guides are available in [English](README.en.md) and [한국어](README.md). Paired guides link to their other language at the top; the installation guide and agent/runtime references are written in English.
 
@@ -11,6 +11,7 @@ Human guides are available in [English](README.en.md) and [한국어](README.md)
 - [Agent instructions](AGENTS.md): Repository commands, source contracts and maintenance invariants.
 - [Asset skill](.agents/skills/3d-assets/SKILL.md): Workflow for creating and reviewing assets.
 - [Asset user guide](.agents/skills/3d-assets/references/user-guide.en.md): `$3d-assets help` / `설명서`; model roles, defaults, explicit options and request examples without starting production. Korean version linked within.
+- [Parts made by code](.agents/skills/3d-assets/references/code-built.md): `blender-build` for artwork on a surface (wings, banners), solids from a picture (emblems, pixel art, height maps) and rules (modular walls, voxels, gems); shape tools, example scripts, turning a generated model into voxel or faceted style, checks for each way.
 - [Request fields](.agents/skills/3d-assets/references/specs.md): Generation and edit specifications.
 - [Runtime reference](.agents/skills/3d-assets/references/runtime.md): CLI commands and artifact layout.
 - [Tripo option](docs/TRIPO.en.md): Explicit provider choice, private key setup, PNG/JPEG and multiview inputs, automatic standard generation with optional credit limit, and known-task recovery.

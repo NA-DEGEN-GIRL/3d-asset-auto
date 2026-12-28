@@ -1,6 +1,6 @@
 # Generation choices
 
-This is the one place that says which generator runs. Callers such as `game-vfx` hand over what the model must be and any generator or limit the user named; the choice is made here.
+This page starts when [the choice](../SKILL.md#first-choose-how-each-part-is-made) for a part has fallen on generation; [parts made by code](code-built.md) have their own. This is the one place that says which generator runs. Callers such as `game-vfx` hand over what the model must be and any generator or limit the user named; the choice is made here.
 
 ## Choose the path
 
@@ -11,9 +11,9 @@ This is the one place that says which generator runs. Callers such as `game-vfx`
 | 2 | TRELLIS.2 | Local default. | `engine: "trellis"` (default) |
 | 2 | Pixal3D | The user names it. | `engine: "pixal3d"` |
 
-Also available: `provider: "import"` for a supplied mesh, `provider: "procedural"` only when the user asks for procedural geometry (assembled primitives), and [direct modelling](direct-modelling.md) by script only when the user asks to build the model directly. `provider: "trellis"`, which runs trellis.cpp on this machine, is kept for older revisions; use it for new work only when the user names it.
+Also available: `provider: "import"` for a supplied mesh, `provider: "procedural"` only for an existing recipe of primitives, and [direct modelling](direct-modelling.md) by script only when the user asks to build the model directly. `provider: "trellis"`, which runs trellis.cpp on this machine, is kept for older revisions; use it for new work only when the user names it.
 
-- Pick the path before submitting. A failed or poor job is not a reason to move to Tripo or trellis.cpp. If `doctor` shows `providers.local: false`, report that `comfy-bridge` or Blender is missing.
+- Pick the path before submitting. A failed or poor job is not a reason to move to Tripo, trellis.cpp or code. If `doctor` shows `providers.local: false`, report that `comfy-bridge` or Blender is missing.
 - "Local" means the operator's own hardware. The gateway can be another of their machines, so the reference image is sent to it. The gateway queues its own GPUs, so this host's GPU policy does not apply to bridge jobs. Blender work stays under the local Blender policy.
 - With nothing else stated, submit the image and leave every option out: TRELLIS.2 runs with the bridge's own defaults. The one exception is the [texture size for faces and fine patterns](#texture-size-for-faces-and-fine-patterns). The adapter forwards an option only when the request names it; the seed is always sent (42, also the bridge's default, unless stated).
 

@@ -12,6 +12,7 @@ import psutil
 from .models import (
     AssessmentRequest,
     AssetSpec,
+    BlenderBuildRequest,
     BlenderEditRequest,
     EditRequest,
     MergeAnimationsRequest,
@@ -19,6 +20,7 @@ from .models import (
     PostprocessRequest,
 )
 from .pipeline import (
+    check_generator,
     edit_asset,
     generate,
     postprocess,
@@ -29,8 +31,10 @@ from .pipeline import (
 )
 from .store import Store, child, now, read_json, write_json
 
-AUTHORING_MODELS = {"blender-edit": BlenderEditRequest, "merge-animations": MergeAnimationsRequest}
-AUTHORING_RESUMES = {"resume-blender-edit": "blender-edit", "resume-merge-animations": "merge-animations"}
+AUTHORING_MODELS = {
+    "blender-build": BlenderBuildRequest, "blender-edit": BlenderEditRequest, "merge-animations": MergeAnimationsRequest,
+}
+AUTHORING_RESUMES = {f"resume-{operation}": operation for operation in AUTHORING_MODELS}
 
 
 def job_dir(root, job_id):
@@ -55,7 +59,9 @@ def submit(root, operation, payload):
 
     resource_policy = resolve(root)
     if operation == "generate":
-        payload = AssetSpec.model_validate(payload).model_dump()
+        spec = AssetSpec.model_validate(payload)
+        check_generator(spec)
+        payload = spec.model_dump()
     elif operation == "edit":
         payload = EditRequest.model_validate(payload).model_dump()
     elif operation == "assess":
@@ -185,12 +191,11 @@ def run(root: Path, job_id):
 
             result = resume_motion(root, **record["payload"])
         elif record["operation"] in AUTHORING_MODELS:
-            from .authoring import edit_in_blender, merge_animations
+            from .authoring import start
 
             operation = record["operation"]
             request = AUTHORING_MODELS[operation].model_validate(record["payload"])
-            author = edit_in_blender if operation == "blender-edit" else merge_animations
-            result = author(root, request, on_revision=save_recovery)
+            result = start(root, request, operation, on_revision=save_recovery)
         elif record["operation"] in AUTHORING_RESUMES:
             from .authoring import resume_authoring, validate_resume
 

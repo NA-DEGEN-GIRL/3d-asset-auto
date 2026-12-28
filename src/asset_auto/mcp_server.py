@@ -127,6 +127,15 @@ def build_server(root):
         return jobs.submit(root, "edit", request)
 
     @server.tool()
+    def build_in_blender(request: dict) -> dict:
+        """Make a new asset with an agent-authored Blender Python script in an empty scene.
+
+        For forms that artwork, a picture's outline or height, or rules and numbers decide; state method and reason.
+        Not a substitute for a failed or slow generation.
+        """
+        return jobs.submit(root, "blender-build", request)
+
+    @server.tool()
     def edit_in_blender(request: dict) -> dict:
         """Run an agent-authored local Blender Python script on an exact revision, including rig edits and custom animation."""
         return jobs.submit(root, "blender-edit", request)
@@ -146,6 +155,11 @@ def build_server(root):
         from .models import AnimationComparisonRequest
 
         return compare_request(root, AnimationComparisonRequest.model_validate(request))
+
+    @server.tool()
+    def resume_blender_build(asset_id: str, revision: str) -> dict:
+        """Resume a recorded build with its saved script, inputs and parameters."""
+        return jobs.submit(root, "resume-blender-build", {"asset_id": asset_id, "revision": revision})
 
     @server.tool()
     def resume_blender_edit(asset_id: str, revision: str) -> dict:

@@ -13,6 +13,7 @@ Generate props, buildings and characters or edit existing models, with rigging, 
 | Goal | Model or tool | Selection and role |
 | --- | --- | --- |
 | Generate a new 3D model | **TRELLIS.2** or **Pixal3D** | Local generation on your own machines through comfy-bridge, from one reference image or 2–4 directions including the front. Unless you say otherwise it runs TRELLIS.2 with the bridge's defaults; say “with Pixal3D” to choose the other. |
+| Parts made by code | **A Blender script written by the agent** | Chosen without being asked for parts whose form a picture or numbers decide: wings and banners, emblems and pixel art, modular walls and voxels. Say “by code” and it is always used. [What is made by code](#what-is-made-by-code) |
 | Model directly instead of generating | **Blender script** | **Only when you say “build it directly.”** Repeats a same-camera comparison with the reference and fixes. At most 6 rounds by default, and it ends earlier once the judge sees no fault left that any viewer would notice; say “use all six rounds” to use them all. State another number, or no limit until your criteria are met. Where possible, a judge other than the AI that built it decides every round. Without a limit that judge is required, and the run stops after 6 rounds in a row without improvement. You can also set a time, such as “3 hours at most.” Best for clear structures and resizable objects such as gates, machines and furniture. |
 | Paid Tripo | **Tripo / Tripo3D API** | Used **only when you say “with Tripo.”** Generation, rigging, preset motion, part segmentation and texturing can each be given to it separately, also for a model made locally. It rigs quadrupeds, birds and other bodies too. Requires configured credentials and credits. |
 | Draft a rig | **SkinTokens** (comfy-bridge) | Used when a deforming mesh needs bones and skin weights. Existing rigs or Blender authoring are also valid choices. |
@@ -27,17 +28,37 @@ These are **supported capabilities**, not a claim that everything is installed o
 
 ## Defaults to remember
 
-- New meshes follow **reference image → local generation (TRELLIS.2 or Pixal3D) → Blender → render review**. For text requests, `hub-imagegen` prepares the reference first. Blender primitives do not replace inference.
+- New meshes follow **reference image → local generation (TRELLIS.2 or Pixal3D) → Blender → render review**. For text requests, `hub-imagegen` prepares the reference first. A form that the eye judges is not put together from Blender primitives instead.
 - Say how detailed the result should be: **“preview”**, **“low-poly/lightweight”**, **“high quality”** or **“full source density”** selects a matching level, and saying nothing uses the local generator's default. A triangle count you state, or your project's budget, takes priority. This sets a triangle count, not hand-modelled low-poly topology, and thin walls or openwork such as buildings can collapse at low counts. Triangle counts per level, and the evidence, are in [generation choices](generation.md).
 - When a character's face or small patterns on gear matter, the texture is made at **2048** instead of the default 1024. Saying it is a character is enough, and the triangle count stays the same. If a face is smeared but the overall shape is right, raise the texture size before the triangle count.
 - Prepare several directions as **one image per direction**, with the same pose, scale and framing. Images need not be square: keep their original aspect ratio. Margins are added automatically, so do not add your own. The front is required, and front and back alone are enough. Cut a turnaround sheet into separate images first. Rules per engine are in [generation choices](generation.md#give-it-one-image-or-named-views).
 - **Paid Tripo is used only when you say so.** A Tripo mesh does not select paid Tripo processing automatically.
-- Editing existing models does not require regeneration. Static props stay unrigged; procedural new meshes are used when you request that approach.
+- Editing existing models does not require regeneration. Static props stay unrigged.
 - Eyes, teeth, hands, blurred skin and faceted outlines of a finished model can be refined with the same comparison. Every round is compared with the model before the changes, and the original stays when nothing got better. If the pose or proportions are wrong, generating again is better. Rig after refining.
 - Direct modelling takes longer than generation and uses many tokens. For furry animals, generation is recommended first. The comparison and round settings are in [direct modelling](direct-modelling.md).
 - Default inspection uses local renders. Add **“show it on the web”** when you want an app. Setup, inference and numerical checks are separate from actual quality approval.
 - An explicit Tripo request covers one standard generation per asset. Estimates: generation 40 credits (30 with the earlier H3.1), rig 25, one motion 10, segmentation 40, texture 10–20; one credit is $0.01. The default `max_credits: 100` is a **local estimate guard**, not a server spending cap or permission for unlimited retries. Reference images are uploaded to Tripo. See [costs, credentials and recovery](../../../../docs/TRIPO.en.md).
 - GPU selection, CPU threads and parallel Blender jobs follow the execution host's **private resource policy**. Busy selected resources cause waiting, not an automatic switch to another GPU. See [resource settings](../../../../docs/RESOURCES.en.md).
+
+## What is made by code
+
+For a new model the agent looks at **what decides the form** of each part and chooses the way. It says the way and the reason in one line and starts. In doubt it generates.
+
+| What decides the form | Way | Suits |
+| --- | --- | --- |
+| The eye: free forms, sculpture, wear | **Generation** (default) | characters, creatures, statues, rocks, ordinary props, furniture, weapons |
+| A drawing on something thin: lines, pattern, outline | **Artwork**: the drawing on a bent surface that bones move | wings, banners, capes, leaves, stained glass, rune circles |
+| A picture that shows the form: outline and holes, pixels, heights | **Relief** computed from it | emblems, badges, signs, pixel-art items, terrain from a height map |
+| Numbers: sizes that must fit, a grid, variants by value, a faceted style | **Rule** computed by a script | voxel chests, modular walls, stairs, fences, gears, gems |
+
+- **A way you name is followed**: “make it by code”, “generate it”, “put this drawing on it as it is”. If the result falls short, you see it and get another way proposed instead of a silent switch.
+- **Creatures and characters in voxel or faceted style** are generated first, then a script turns them into cubes or flat faces. “Low-poly” alone means a generation with fewer triangles.
+- **Ways can be mixed in one asset**: the knight is generated, and only the cape whose crest must stay crisp and flutter is artwork.
+- **A failed generation or a server that is off never switches to code.** The other way round, when the agent chose code and the part still looks wrong after about three corrections, it generates it and tells you.
+- You get a GLB and its Blender source. Light trails, sparks and reactions to the game do not fit into a GLB; name your game engine when you need them.
+- **“Build it directly” means something else**: [direct modelling](direct-modelling.md), corrected round by round against a reference picture.
+
+The script and its input files are kept with the asset, so that it can be made again with other numbers or another picture. The method and example code are in [parts made by code](code-built.md).
 
 ## How far a generated model is changed
 
@@ -59,6 +80,14 @@ This covers only the look of a generated model. Requested rigs and motion are ma
 > `$3d-assets` Make a zombie from this picture and fix whatever is wrong with it. Rig it and add idle, walk and attack. Use GEM-X where it helps.
 
 > `$3d-assets` Make a statue from this picture. Do not edit it; give it to me as generated.
+
+> `$3d-assets` Make phoenix wings to wear on the back, with splendid feathers and a wing beat.
+
+> `$3d-assets` Make a metal wall ornament from this guild emblem PNG. The holes must stay open.
+
+> `$3d-assets` Make a stone wall set for a dungeon: a straight 2 m piece, a corner and a doorway that fit together exactly.
+
+> `$3d-assets` Make a dragon in voxel style.
 
 > `$3d-assets` Make this character so its clothes can be changed: body, clothes and hair as separate models.
 

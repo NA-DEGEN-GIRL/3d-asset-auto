@@ -6,7 +6,7 @@ Editing is independent of generation: TRELLIS, Tripo and imported assets can all
 
 Blender work is not inference, so it runs directly in this runtime and not through comfy-bridge.
 
-`blender-edit` snapshots a completed parent and an agent-authored Python script into a new revision. It executes trusted local `bpy` code with full Blender/process privileges. An object mirrored by a negative scale is exported inside out once bones are attached, so apply its scale first. The command is not a sandbox or a viewer execution API, and must not bypass the inference requirement for new meshes.
+`blender-edit` snapshots a completed parent and an agent-authored Python script into a new revision. It executes trusted local `bpy` code with full Blender/process privileges. An object mirrored by a negative scale is exported inside out once bones are attached, so apply its scale first. The command is not a sandbox or a viewer execution API. [`blender-build`](#making-a-new-asset-in-an-empty-scene) makes new models by script, for parts whose form a picture or numbers decide; it is not for assembling any other form in place of generation. The [skill's first step](../.agents/skills/3d-assets/SKILL.md#first-choose-how-each-part-is-made) settles which is which.
 
 ## Scripted editing
 
@@ -56,13 +56,44 @@ The injected context is implemented in [authoring tools](../src/asset_auto/blend
 | --- | --- |
 | `objects`, `armatures` | Actual scene-name/object mapping and armature list |
 | `parameters`, `source`, `output` | Request parameters and absolute snapshot/output paths |
+| `inputs` | Copies of the pictures, models and other files named in the request's `inputs`: name to absolute `Path` |
 | `capture_rest()` | Record intentionally changed object transforms/morph defaults before keyframing |
 | `reset_pose()` | Restore recorded object/morph/bone defaults without deleting clips |
-| `new_action(owner, name)` | Stash the existing clip and create a uniquely named action/slot |
+| `new_action(owner, name)` | Stash the existing clip and create a uniquely named action/slot. Pass a list to put several objects into one clip |
 | `stash_action(owner, name=None)` | Store the active action/slot as an exportable clip |
 | `bake_action(owner, name, frame_start, frame_end)` | Bake prepared constraints/retargeting to object/pose keyframes |
 
+`context` also has the tools that make shapes from pictures and rules: `picture`, `material`, `tileable`, `normals`, `model`, `sheet`, `plate`, `blocks`, `voxels`, `facets`, `mesh` and `tile_uv`. Arguments and examples are in [parts made by code](../.agents/skills/3d-assets/references/code-built.md#write-it-and-run-it).
+
 Authoring coordinates are Blender Z-up meters. Bone edit-mode structure, mesh coordinates, weights and materials do not require `capture_rest()`. Custom authoring is not learned motion or a general automatic retarget solver. Bake constraints as needed and verify the final exported motion/deformation.
+
+## Making a new asset in an empty scene
+
+`blender-build` runs a script in the same way, but without a parent: it starts from an empty scene and makes a new asset.
+
+```json
+{
+  "asset_id": "crest-banner",
+  "method": ["artwork", "rule"],
+  "reason": "The painted crest is the look and cloth is thin; the pole's length follows from the cloth.",
+  "script": "/absolute/runtime/.work/banner.py",
+  "inputs": {"banner": "/absolute/runtime/.work/banner.png"},
+  "parameters": {"height": 1.2},
+  "require_animation": true
+}
+```
+
+```sh
+uv run --no-sync python -m asset_auto.cli blender-build .work/banner.json --async
+```
+
+- `method` is `artwork`, `relief`, `rule` or a list of them, and `reason` says what decides the form. Both are required.
+- Everything visible is delivered. Curves, text and modifiers become meshes by themselves. Hide what must not stay, such as an object that only cuts, with `hide_render`.
+- Origin and size are not adjusted and triangles are not reduced. More than `triangle_budget`, 40,000 by default, is reported as an error.
+- Shader nodes that do not reach a GLB, such as noise, give a warning; instances and meshes with repeated faces are refused.
+- When the same asset is made again, name the earlier one in `revision` and it becomes the parent.
+
+Preparing pictures, the tools, example scripts and the checks for each way are in [parts made by code](../.agents/skills/3d-assets/references/code-built.md).
 
 ## Several motions in one GLB
 
@@ -132,10 +163,11 @@ Use [quality assessment](QUALITY.en.md) when functional features or important mo
 `authoring-request.json` binds the request and snapshots: `input.glb`, `input.blend`, `script.py` or merge inputs `animation-N.glb`. `local_processing` records the operation/input/hashes separately from original generation. Inspect overview PNGs and actual `animation-previews.json` images. The automatic overview is limited to eight clips × three frames; choose changed clips with `preview_clips` and disclose unreviewed coverage. Custom scripts do not automatically receive naturalness, contact or continuous-collision validation.
 
 ```sh
+uv run --no-sync python -m asset_auto.cli resume-blender-build ASSET_ID REVISION --async
 uv run --no-sync python -m asset_auto.cli resume-blender-edit ASSET_ID CHILD_REVISION --async
 uv run --no-sync python -m asset_auto.cli resume-merge-animations ASSET_ID CHILD_REVISION --async
 ```
 
 Read the failed job and resume its incomplete child. Once `authored.blend` and its hash-bound execution checkpoint exist, render/export recovery does not rerun the script. Before that checkpoint, rerunning from the source snapshot may be necessary; account for script side effects. Changed inputs/scripts require a new edit, not mutation of the saved recovery request.
 
-MCP exposes `edit_in_blender`, `merge_asset_animations`, `resume_blender_edit` and `resume_animation_merge`; query returned jobs with `asset_job_status`. Use Godot/viewers only for relevant integration or requested previews.
+MCP exposes `build_in_blender`, `edit_in_blender`, `merge_asset_animations`, `resume_blender_build`, `resume_blender_edit` and `resume_animation_merge`; query returned jobs with `asset_job_status`. Use Godot/viewers only for relevant integration or requested previews.

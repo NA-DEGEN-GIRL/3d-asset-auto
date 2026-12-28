@@ -1,6 +1,6 @@
 # Direct modelling (only on request)
 
-Build a new model from nothing with a Blender script, compare it with the reference through the same camera, fix the largest differences and repeat. Use this only when the user says to build it directly ("직접 만들어라", "model it by hand", "no generation"). A failed or poor generation, a missing gateway or a part that must move does not select it: generated models can be cut, rigged and edited afterwards. If direct modelling would clearly suit the request better, say so in one sentence and let the user choose.
+Build a new model from nothing with a Blender script, compare it with the reference through the same camera, fix the largest differences and repeat. Use this only when the user says to build it directly ("직접 만들어라", "model it by hand"), or rules out generation for a form that no [coded way](code-built.md) fits. A failed or poor generation, a missing gateway or a part that must move does not select it: generated models can be cut, rigged and edited afterwards. Neither does a form that a picture or numbers already hold: that part is [made by code](code-built.md), without rounds and without being asked for.
 
 The same loop can also start from a finished model and repair its weak parts: [refine a generated model](#refine-a-generated-model).
 
@@ -8,7 +8,7 @@ The same loop can also start from a finished model and repair its weak parts: [r
 
 | Subject | Advice |
 | --- | --- |
-| Gates, machines, furniture, weapons, buildings; anything with clear parts, exact sizes or resizable variants | Best fit. Parts are separate and closed, and `params.json` can change dimensions |
+| Gates, machines, furniture, weapons, buildings; anything with clear parts | Best fit. Parts are separate and closed, and `params.json` can change dimensions |
 | Characters | Possible with a strong model at high effort |
 | A good generated model with a few weak parts | Refine that model instead of building a new one |
 | Furry animals | Recommend generation first. When the user still wants it built, also inspect the fur in a real-time renderer: layered cut-out cards sort and shade differently there than in the Cycles comparison |

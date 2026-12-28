@@ -26,9 +26,11 @@ tripo-process-plan <request.json>
 tripo-process <request.json> [--async]
 resume-tripo-process <asset_id> <revision> [--async]
 edit <changes.json> [--async]
+blender-build <request.json> [--async]
 blender-edit <request.json> [--async]
 merge-animations <request.json> [--async]
 compare-animations <request.json>
+resume-blender-build <asset_id> <revision> [--async]
 resume-blender-edit <asset_id> <revision> [--async]
 resume-merge-animations <asset_id> <revision> [--async]
 job <job_id>
@@ -41,11 +43,13 @@ serve --port 8765
 mcp
 ```
 
-`generate` and `edit` produce GLB/source, numeric inspection and local PNG renders. They do not run Godot, launch a server, build a web app or require browser inspection. Use the host image-inspection tool to review PNGs. New generation defaults to `local` (comfy-bridge, engine `trellis` or `pixal3d`) and requires a reference `image` or 2–4 named `views`; see [generation choices](generation.md). `generate-plan` is offline. `resume-generate` continues an incomplete local or Tripo generation from its recorded job and never submits a new one. MCP equivalents are `generate_plan` and `resume_asset_generation`. Explicitly user-selected `tripo` accepts single-image or named multiview input; procedural creation also requires user authorization. Read the [Tripo guide](../../../../docs/TRIPO.md) before any paid submission.
+`generate` and `edit` produce GLB/source, numeric inspection and local PNG renders. They do not run Godot, launch a server, build a web app or require browser inspection. Use the host image-inspection tool to review PNGs. New generation defaults to `local` (comfy-bridge, engine `trellis` or `pixal3d`) and requires a reference `image` or 2–4 named `views`; see [generation choices](generation.md). `generate-plan` is offline. `resume-generate` continues an incomplete local or Tripo generation from its recorded job and never submits a new one. MCP equivalents are `generate_plan` and `resume_asset_generation`. Explicitly user-selected `tripo` accepts single-image or named multiview input; `procedural` only runs an existing recipe of primitives. Read the [Tripo guide](../../../../docs/TRIPO.md) before any paid submission.
 
 `tripo-plan` is local and makes no API calls. `tripo-balance` queries the account without submitting generation. `resume-tripo` continues an incomplete revision with a known remote task; it does not create another paid task. A completed revision remains immutable, and an unknown submission outcome must be reconciled rather than blindly resubmitted.
 
 For `rig`/`animate`/`segment`, read the [character guide](../../../../docs/CHARACTERS.md). General `process` rigs (SkinTokens) and segments (GeoSAM2 or by shape) through comfy-bridge and makes procedural motion in Blender. `process-plan` checks the exact source without submitting. `prepare-segment` fetches a hash-bound twelve-view context under `.work/`; the agent inspects it and authors named pixel prompts. `resume-process` uses the child's saved provider/request and reuses verified outputs where available. MCP equivalents are `process_plan`, `process_asset`, `prepare_local_segmentation`, and `resume_asset_processing`.
+
+For [parts made by code](code-built.md), `blender-build` runs your script in an empty scene, turns curves, text and modifiers into meshes, exports, inspects and renders the result as a new asset. `resume-blender-build` continues an interrupted one from its saved script and inputs. MCP names are `build_in_blender` and `resume_blender_build`.
 
 For local custom edits and clip assembly, read the [Blender guide](../../../../docs/BLENDER.md). `blender-edit` snapshots an exact parent's GLB/Blend and trusted Python script, preserves existing clips by default, and exports/reviews a new revision. `merge-animations` retains the base model and transfers compatible selected clips. Their resume commands use the incomplete child and saved inputs; an `authored.blend` execution checkpoint avoids rerunning the script after a render failure. MCP names are `edit_in_blender`, `merge_asset_animations`, `resume_blender_edit`, and `resume_animation_merge`. Generation provider does not choose the editing method.
 
@@ -78,7 +82,7 @@ Each completed revision lives in `<runtime-root>/.assets/<asset_id>/<revision>/`
 - `tripo.json`: Tripo task ID, status and provenance for paid cloud generation, including an interrupted/incomplete revision.
 - `processing.json`: exact parent request and source hash. Completed manifest retains original generation provenance and adds `local_processing` or `remote_processing`.
 - `local-process.json`, `local-motion.json`: local method, bindings, output hashes and checks. Rigging and segmentation also have `comfy-bridge.json` and `bridge/<id>/`. The presets' `local-motion.json` includes dense grounding checks. `rig-input.glb` is the joined copy sent for a model of several objects.
-- `authoring-request.json`: bound request/input hashes for `blender-edit` or `merge-animations`; `input.glb`, `input.blend`, `script.py` or `animation-N.glb` are immutable snapshots as applicable.
+- `authoring-request.json`: bound request/input hashes for `blender-build`, `blender-edit` or `merge-animations`; `input.glb`, `input.blend`, `script.py`, `input-NAME.*` or `animation-N.glb` are immutable snapshots as applicable.
 - `authored.blend`, `authoring-executed.json`: script execution checkpoint; `authoring.json` or `animation-merge.json` records the result, retained as manifest `local_processing`.
 - Tripo processing checkpoints retain free/paid stage task IDs for remote recovery.
 - `animation-previews.json`: up to 8 clips × 3 sampled frame paths from one perspective camera, marked `single_view_overview`. Compare `sampled_clips` and `total_clips`; these overviews do not establish multi-angle motion quality. `assess` defaults to front/right/back of selected moments, within its total image budget, and records missing views.

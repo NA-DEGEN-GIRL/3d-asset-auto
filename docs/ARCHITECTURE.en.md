@@ -14,9 +14,17 @@ Work that needs looking and correcting does not go into the bridge, and inferenc
 
 ```mermaid
 flowchart TD
-    A[Request] --> B[LLM: goal, acceptance criteria, method]
+    A[Request] --> A2[LLM: goal and acceptance criteria]
+    A2 --> B{What decides the form<br/>of each part?}
 
-    B -- new model, default --> G1
+    B -- the eye, also in doubt: default --> IMG[Reference image<br/>supplied / hub-imagegen]
+    IMG --> G1
+    B -- a drawing on something thin --> C1[Artwork: laid on a bent surface]
+    B -- a picture that states the form --> C2[Relief: outline, pixels, heights]
+    B -- sizes, grid, repetition --> C3[Rule: computed from numbers]
+    C1 --> C[blender-build<br/>Blender script written by the LLM]
+    C2 --> C
+    C3 --> C
     B -. "make it with Tripo" .-> T1
     B -. "build it directly" .-> D[LLM models directly in Blender]
     B -- existing file --> I[Import]
@@ -35,14 +43,18 @@ flowchart TD
         T3[Part segmentation / texture]
     end
 
-    G1 --> F[Blender: clean up, export, measure, render]
+    G1 --> F[Blender: join parts, clean up, export, measure, render]
     T1 --> F
+    C --> F
     D --> F
     I --> F
     F --> REV[New revision: GLB, editable source, renders, records]
     REV --> L{LLM looks and judges}
 
     L -- something to fix, as far as requested --> E[LLM edits<br/>shape, material, rig, motion, clip merge]
+    L -- a part made by code looks wrong --> C
+    L -- generated model to voxel or faceted style --> C
+    L -- code the LLM chose still wrong after about three corrections --> IMG
     L -- needs a rig --> R1
     L -. "rig it with Tripo" .-> T2
     L -- split by meaning --> P[LLM looks at renders,<br/>names parts and sets points]
@@ -81,8 +93,9 @@ Solid lines are the default path. Dotted lines are taken only on request or when
 | [comfy_bridge.py](../src/asset_auto/comfy_bridge.py) | `comfy-bridge` submission, queries and hash checks, shared by generation, rigging, segmentation and motion |
 | [blender_worker.py](../src/asset_auto/blender_worker.py) | Static authoring/editing, normalization, reduction, renders and export |
 | [blender_character_worker.py](../src/asset_auto/blender_character_worker.py) | Rig/weight/clip preservation, shared transforms and motion previews |
-| [authoring.py](../src/asset_auto/authoring.py) | Hash-bound script/merge requests, parent validation and recovery |
+| [authoring.py](../src/asset_auto/authoring.py) | Hash-bound build/edit/merge requests, parent validation and recovery |
 | [Authoring worker](../src/asset_auto/blender_authoring_worker.py), [context tools](../src/asset_auto/blender_authoring_tools.py) | Trusted local Python and execution checkpoints |
+| [blender_build_tools.py](../src/asset_auto/blender_build_tools.py) | Shapes from pictures and rules: bent sheets, outlined solids, cubes, flat faces, materials |
 | [animation_merge.py](../src/asset_auto/animation_merge.py) | Compatible named clip transfer while retaining the base GLB |
 | [animation_compare.py](../src/asset_auto/animation_compare.py) | Read-only exact clip/model preservation comparison |
 | [assessment.py](../src/asset_auto/assessment.py), [motion_quality.py](../src/asset_auto/motion_quality.py), [assessment worker](../src/asset_auto/blender_assessment_worker.py) | Usage-driven final-GLB measurements and critical renders |
@@ -99,11 +112,13 @@ Solid lines are the default path. Dotted lines are taken only on request or when
 
 ## Generation and editing
 
-Default `local` requires one `image` or 2–4 `views` including front, and submits through the installed `comfy-bridge` CLI to the operator's gateway (`engine`: `trellis` by default or `pixal3d`); the verified result becomes `generated.glb` and enters Blender processing. The request ID is written to `comfy-bridge.json` before submission, and `resume-generate` only queries that ID for an interrupted revision. `provider: "trellis"`, which runs trellis.cpp on this machine, is kept for older revisions and is used for new work only when the user names it. Selection and `detail` levels are in [generation choices](../.agents/skills/3d-assets/references/generation.md). Explicit `tripo` uploads one image or 2–4 named views including front, then uses the same processing path. Keys/GPU failures do not select a fallback. The skill prohibits reconstructing references from primitives or bypassing inference through imports; requests combining `image` with `procedural`/`import` are also rejected.
+Default `local` requires one `image` or 2–4 `views` including front, and submits through the installed `comfy-bridge` CLI to the operator's gateway (`engine`: `trellis` by default or `pixal3d`); the verified result becomes `generated.glb` and enters Blender processing. The request ID is written to `comfy-bridge.json` before submission, and `resume-generate` only queries that ID for an interrupted revision. `provider: "trellis"`, which runs trellis.cpp on this machine, is kept for older revisions and is used for new work only when the user names it. Selection and `detail` levels are in [generation choices](../.agents/skills/3d-assets/references/generation.md). Explicit `tripo` uploads one image or 2–4 named views including front, then uses the same processing path. Keys/GPU failures do not select a fallback. The skill prohibits rebuilding a form that the eye judges from primitives or bypassing inference through imports; requests combining `image` with `procedural`/`import` are also rejected.
 
 Tripo planning is local/read-only. The default 100-credit guard compares estimates only; standard generation is estimated at 40. Explicit standard work proceeds without repeated confirmation. Upload/submission/poll/download are separate stages, and task IDs are saved before polling. Resume known tasks; an unknown submission outcome is not retried but looked up in Tripo's usage history by an ID recorded beforehand. See [Tripo](TRIPO.en.md).
 
-`procedural` is for explicitly requested primitive assemblies. `import` accepts supplied GLB/Blend files. The static path flattens hierarchy for normalization and rejects rigs/animation. `character` requires a rig; `animated` preserves actual object/morph clips without one. Both use the character worker to retain hierarchy/motion. Existing static edits do not repeat inference; rigged/animated editing uses `blender-edit`.
+`blender-build` makes a new asset from parts whose form a picture or numbers decide. It runs the agent's script in an empty scene and turns curves, text and modifiers into meshes for the export. Script, input files, parameters, the chosen way and the reason stay with the revision, so it can be made again with other numbers. When it is chosen is settled in the [skill's first step](../.agents/skills/3d-assets/SKILL.md#first-choose-how-each-part-is-made); how to use it is in [parts made by code](../.agents/skills/3d-assets/references/code-built.md).
+
+`procedural` is the earlier path that runs an existing recipe of primitives. `import` accepts supplied GLB/Blend files. The static path flattens hierarchy for normalization and rejects rigs/animation. `character` requires a rig; `animated` preserves actual object/morph clips without one. Both use the character worker to retain hierarchy/motion. Existing static edits do not repeat inference; rigged/animated editing uses `blender-edit`.
 
 Static generation/import aligns floor origin and requested height after final reduction. Edits read the parent's `source.blend` without repeating whole-model height/origin normalization. Characters are not automatically flattened/reduced. Required scale/floor alignment uses a common Empty parent for mesh and rig, preserving relative binding/motion.
 

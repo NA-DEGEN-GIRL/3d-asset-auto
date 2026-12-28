@@ -9,9 +9,10 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from asset_auto import animation_merge, authoring, pipeline, tripo, tripo_process
+from asset_auto import animation_merge, authoring, jobs, pipeline, tripo, tripo_process
 from asset_auto.models import (
     AssetSpec,
+    BlenderBuildRequest,
     BlenderEditRequest,
     EditRequest,
     MergeAnimationsRequest,
@@ -76,6 +77,17 @@ def edit_request(root, **changes):
     } | changes)
 
 
+def build_request(root, **changes):
+    script = root / "scripts/build.py"
+    script.parent.mkdir(exist_ok=True)
+    script.write_text("# trusted build script\n", encoding="utf-8")
+    (root / "wing.PNG").write_bytes(b"painted wing")
+    return BlenderBuildRequest.model_validate({
+        "asset_id": "wings", "method": "artwork", "reason": "The painted feathers are the look",
+        "script": "scripts/build.py", "inputs": {"wing": "wing.PNG"}, "parameters": {"span": 1.5},
+    } | changes)
+
+
 def merge_request(root, **changes):
     source = root / "external-animation.glb"
     source.write_bytes(glb_bytes("external clip"))
@@ -95,15 +107,16 @@ class ExportWorker:
         self.calls.append(json.loads(json.dumps(request)))
         assert request["target_height"] is None
         assert request["rename_animation"] is False
-        assert Path(request["source"]).parent == out
         if request.get("authoring"):
-            assert Path(request["source"]).name == "input.blend"
+            assert request["source"] is None or Path(request["source"]) == out / "input.blend"
+            assert all(Path(path).parent == out for path in request["inputs"].values())
             assert Path(request["script"]) == out / "script.py"
             exported = glb_bytes("authored export")
             write_json(out / "authoring.json", {
                 "backend": "mock-local-authoring-worker", "script_sha256": digest((out / "script.py").read_bytes()),
             })
         else:
+            assert Path(request["source"]) == out / "generated.glb"
             assert request["preserve_input_glb"] is True
             assert request["require_animation"] is True
             exported = (out / "generated.glb").read_bytes()
@@ -262,6 +275,84 @@ def test_failed_export_resumes_same_revision_using_external_input_snapshots(tmp_
     if operation == "merge-animations":
         assert len(merge.calls) == 2
         assert merge.calls[0][1] == merge.calls[1][1]
+
+
+def test_build_makes_a_new_asset_and_records_how_and_why(tmp_path, monkeypatch):
+    export, _ = install_workers(monkeypatch, fail_count=1)
+    recovery = []
+    with pytest.raises(RuntimeError, match="resume-blender-build"):
+        authoring.build_in_blender(tmp_path, build_request(tmp_path), on_revision=recovery.append)
+    assert Store(tmp_path).list() == []
+    (tmp_path / "wing.PNG").write_bytes(b"repainted later")
+    first = authoring.resume_authoring(tmp_path, "wings", recovery[0]["revision"], operation="blender-build")
+    worker = export.calls[1]
+    out = tmp_path / ".assets/wings" / first["revision"]
+    assert worker == export.calls[0]
+    assert worker["source"] is None and worker["preserve_animations"] is False and worker["parameters"] == {"span": 1.5}
+    assert worker["inputs"] == {"wing": str(out / "input-wing.png")}
+    assert (out / "input-wing.png").read_bytes() == b"painted wing"
+    assert first["provider"] == first["spec"]["provider"] == "script" and first["parent"] is None
+    made = first["local_processing"]
+    assert (made["operation"], made["method"], made["reason"]) == (
+        "blender-build", ["artwork"], "The painted feathers are the look")
+    assert [(item["file"], item["origin"]) for item in made["inputs"]] == [("script.py", None), ("input-wing.png", None)]
+    # Another build of the same asset only links the earlier revision.
+    second = authoring.build_in_blender(tmp_path, build_request(tmp_path, revision=first["revision"], method=["artwork", "rule"]))
+    assert second["parent"] == first["revision"] and second["local_processing"]["method"] == ["artwork", "rule"]
+    assert export.calls[-1]["source"] is None
+
+
+def test_finished_part_in_a_build_keeps_its_origin(tmp_path, source_asset, monkeypatch):
+    folder, _ = source_asset
+    export, _ = install_workers(monkeypatch, fail_count=1)
+    request = build_request(tmp_path, inputs={"body": ".assets/test-character/r-original/asset.glb"})
+    recovery = []
+    with pytest.raises(RuntimeError, match="mock Blender export failed"):
+        authoring.build_in_blender(tmp_path, request, on_revision=recovery.append)
+    record = read_json(tmp_path / ".assets/wings" / recovery[0]["revision"] / "authoring-request.json")
+    assert record["inputs"][1]["origin"] == {"asset_id": "test-character", "revision": "r-original", "file": "asset.glb"}
+    (folder / "asset.glb").write_bytes(glb_bytes("changed after completion"))
+    with pytest.raises(ValueError, match="changed"):
+        authoring.resume_authoring(tmp_path, "wings", recovery[0]["revision"])
+    with pytest.raises(ValueError, match="changed"):
+        authoring.build_in_blender(tmp_path, request)
+    assert len(export.calls) == 1
+
+
+def test_edit_scripts_read_named_files(tmp_path, source_asset, monkeypatch):
+    export, _ = install_workers(monkeypatch)
+    (tmp_path / "crest.png").write_bytes(b"crest")
+    result = authoring.edit_in_blender(tmp_path, edit_request(tmp_path, inputs={"crest": "crest.png"}))
+    out = source_asset[0].parent / result["revision"]
+    assert export.calls[0]["inputs"] == {"crest": str(out / "input-crest.png")}
+    assert (out / "input-crest.png").read_bytes() == b"crest"
+
+
+@pytest.mark.parametrize("changes", [
+    {"reason": ""}, {"reason": "  "}, {"method": []}, {"method": "primitives"}, {"method": ["rule", "rule"]},
+    {"inputs": {"Wing Art": "wing.PNG"}}, {"inputs": {f"file{number}": "wing.PNG" for number in range(17)}},
+    {"provider": "local"}, {"source": "asset.glb"}, {"revision": "../parent"}, {"triangle_budget": 11},
+])
+def test_build_schema_needs_a_method_a_reason_and_plain_input_names(tmp_path, changes):
+    with pytest.raises(ValidationError):
+        build_request(tmp_path, **changes)
+
+
+@pytest.mark.parametrize("changes", [{"inputs": {"wing": "missing.png"}}, {"script": "scripts/missing.py"},
+                                     {"revision": "r-missing"}])
+def test_build_with_missing_files_leaves_no_revision(tmp_path, monkeypatch, changes):
+    install_workers(monkeypatch)
+    with pytest.raises((ValueError, FileNotFoundError)):
+        authoring.build_in_blender(tmp_path, build_request(tmp_path, **changes))
+    assert not (tmp_path / ".assets/wings").exists()
+
+
+def test_generate_does_not_accept_the_script_provider(tmp_path):
+    for start in (lambda spec: pipeline.generate(tmp_path, AssetSpec.model_validate(spec)),
+                  lambda spec: jobs.submit(tmp_path, "generate", spec)):
+        with pytest.raises(ValueError, match="blender-build"):
+            start({"asset_id": "wings", "provider": "script"})
+    assert not (tmp_path / ".assets").exists()
 
 
 def interrupted_edit(tmp_path, source_asset, monkeypatch):

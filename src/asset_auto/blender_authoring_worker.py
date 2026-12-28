@@ -1,4 +1,4 @@
-"""Run a trusted local Blender script against an existing asset, then review/export.
+"""Run a trusted local Blender script against an existing asset or an empty scene, then review/export.
 
 The request points to a snapshotted Python script. runpy injects ``context`` (an
 AuthoringContext from blender_authoring_tools); scripts may import bpy directly.
@@ -16,7 +16,9 @@ import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import blender_character_worker as character
-from blender_authoring_tools import AuthoringContext, action_curves, stash_action
+from blender_authoring_tools import AuthoringContext, action_curves, make_exportable, stash_action
+
+HEAVY = 20_000_000  # Bytes of a GLB above which a build says so.
 
 
 def rna_settings(value):
@@ -74,14 +76,16 @@ def action_fingerprint(action):
 def run(request):
     out = Path(request["output"])
     out.mkdir(parents=True, exist_ok=True)
-    source, script = Path(request["source"]), Path(request["script"])
-    if not source.is_absolute() or not script.is_absolute():
+    # Without a source the script builds a new asset in an empty scene.
+    build, script = request.get("source") is None, Path(request["script"])
+    source = None if build else Path(request["source"])
+    if not script.is_absolute() or not build and not source.is_absolute():
         raise ValueError("Authoring source and script must be absolute paths")
-    if source.suffix.lower() not in {".glb", ".blend"} or script.suffix.lower() != ".py":
+    if script.suffix.lower() != ".py" or not build and source.suffix.lower() not in {".glb", ".blend"}:
         raise ValueError("Authoring requires an existing GLB/Blend source and a Python script")
     if not isinstance(request.get("parameters", {}), dict):
         raise TypeError("Authoring parameters must be a JSON object")
-    source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+    source_hash = None if build else hashlib.sha256(source.read_bytes()).hexdigest()
     script_hash = hashlib.sha256(script.read_bytes()).hexdigest()
     binding = request.get("binding_sha256") or hashlib.sha256(
         json.dumps(request, sort_keys=True).encode("utf-8")).hexdigest()
@@ -92,29 +96,36 @@ def run(request):
             or checkpoint.get("script_sha256") != script_hash or not authored.is_file()
             or checkpoint.get("authored_sha256") != hashlib.sha256(authored.read_bytes()).hexdigest()):
         raise ValueError("Authoring execution checkpoint does not match the request, inputs or authored scene")
-    character.load_character(authored if checkpoint else source)
+    if build and not checkpoint:
+        character.empty_scene()
+    else:
+        character.load_character(authored if checkpoint else source)
     # Only runtime-tagged helpers may be removed. Artist cameras/lights remain
     # in source.blend; the GLB exporter already excludes cameras and lights.
     for obj in list(bpy.context.scene.objects):
         if obj.get("asset_preview_light") or obj.get("asset_preview_helper") or obj.get("asset_preview_camera"):
             bpy.data.objects.remove(obj, do_unlink=True)
-    context = AuthoringContext(source, out, request.get("parameters", {}))
+    context = AuthoringContext(source, out, request.get("parameters", {}), request.get("inputs", {}))
     context.reset_pose()
-    preserve = request.get("preserve_animations", True)
+    preserve = not build and request.get("preserve_animations", True)
     if checkpoint:
         before_clips = checkpoint["input_animations"]
         timebase = checkpoint.get("input_timebase")
+        exportable = checkpoint.get("made_exportable")
     else:
         scene = bpy.context.scene
         timebase = {"fps": scene.render.fps, "fps_base": scene.render.fps_base,
                     "effective_fps": scene.render.fps / scene.render.fps_base}
         before = {action.name: action_fingerprint(action) for action in bpy.data.actions} if preserve else {}
-        baseline = out / "authoring-before.glb"
-        character.export_character(baseline)
-        before_clips = character.animation_summary(character.glb_document(baseline))
+        before_clips = {"count": 0, "clips": []}
+        if not build:
+            baseline = out / "authoring-before.glb"
+            character.export_character(baseline)
+            before_clips = character.animation_summary(character.glb_document(baseline))
         runpy.run_path(str(script), init_globals={"context": context}, run_name="__main__")
         if bpy.context.object and bpy.context.object.mode != "OBJECT":
             bpy.ops.object.mode_set(mode="OBJECT")
+        exportable = make_exportable() if build else None
         if not character.meshes():
             raise ValueError("Authoring script left no mesh objects to export")
         for owner in character.animation_owners():
@@ -137,7 +148,8 @@ def run(request):
         bpy.ops.wm.save_as_mainfile(filepath=str(authored))
         checkpoint = {"binding_sha256": binding, "source_sha256": source_hash, "script_sha256": script_hash,
                       "authored_sha256": hashlib.sha256(authored.read_bytes()).hexdigest(),
-                      "input_animations": before_clips, "input_timebase": timebase, "state": "executed"}
+                      "input_animations": before_clips, "input_timebase": timebase, "made_exportable": exportable,
+                      "state": "executed"}
         temporary = checkpoint_path.with_suffix(".tmp")
         temporary.write_text(json.dumps(checkpoint, indent=2), encoding="utf-8")
         temporary.replace(checkpoint_path)
@@ -156,6 +168,13 @@ def run(request):
     final_request = {**request, "require_rig": request.get("require_rig", False), "target_height": None,
                      "input_yaw_degrees": 0, "preserve_input_glb": False, "rename_animation": False}
     report = character.finish(final_request, validate_export=validate)
+    if exportable:
+        report["warnings"].extend(exportable["lost"])
+        size, pictures = (out / "asset.glb").stat().st_size, len(character.glb_document(out / "asset.glb").get("images", []))
+        if size > HEAVY and pictures:
+            report["warnings"].append(f"asset.glb has {size / 1e6:.0f} MB, nearly all of it {pictures} pictures; make them "
+                                      "smaller, and tint one picture instead of storing its shades")
+        (out / "inspection.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     provenance = {
         "provider": "local", "operation": "author", "backend": "blender-script-v1",
         "source_sha256": source_hash, "script_sha256": script_hash,
@@ -163,6 +182,7 @@ def run(request):
         "input_animations": before_clips, "output_animations": report["animations"],
         "input_timebase": timebase,
         "geometry_processing": "authored edits only; no automatic normalization or decimation",
+        **({"made_exportable": exportable["changed"]} if exportable else {}),
         "script_execution": "trusted local Python with full Blender/process privileges",
         "visual_review": "pending",
     }

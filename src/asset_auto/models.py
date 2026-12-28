@@ -86,7 +86,8 @@ class AssetSpec(StrictModel):
     prompt: str = ""
     # "local" generates on the operator's own machines through comfy-bridge.
     # "trellis" is the direct trellis.cpp runtime for hosts without a gateway.
-    provider: Literal["procedural", "local", "trellis", "tripo", "import"] = "local"
+    # "script" records what blender-build made; generate does not accept it.
+    provider: Literal["procedural", "local", "trellis", "tripo", "import", "script"] = "local"
     engine: Literal["trellis", "pixal3d"] | None = None
     # Unset means the provider's default: the bridge's own preset, or "high" below.
     detail: Literal["preview", "low", "medium", "high", "max", "source"] | None = None
@@ -320,6 +321,46 @@ class EditRequest(StrictModel):
 
 RevisionId = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]+$")]
 ClipName = Annotated[str, Field(min_length=1, pattern=r"^[^\x00]+$")]
+# Files a script reads, under names of its own: artwork, height maps, generated parts. Copied and hashed with the request.
+ScriptInputs = Annotated[
+    dict[Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,31}$")], Annotated[str, Field(min_length=1)]],
+    Field(default_factory=dict, max_length=16),
+]
+BuildMethod = Literal["artwork", "relief", "rule"]
+
+
+class BlenderBuildRequest(StrictModel):
+    """A new asset made by an agent-authored script in an empty scene."""
+
+    asset_id: AssetId
+    # What fixes the form: the picture is the surface, the picture gives outline or height, or rules and numbers do.
+    method: list[BuildMethod] = Field(min_length=1, max_length=3)
+    # Why code fits this subject better than generation, or that the user asked for it.
+    reason: str = Field(min_length=1)
+    script: str = Field(min_length=1)
+    inputs: ScriptInputs
+    parameters: dict[str, JsonValue] = Field(default_factory=dict)
+    # The earlier revision of the same asset that this build replaces.
+    revision: RevisionId | None = None
+    description: str = ""
+    require_animation: bool = False
+    preview_clips: list[ClipName] | None = Field(None, min_length=1, max_length=8)
+    triangle_budget: int = Field(DETAIL_TRIANGLE_BUDGETS["high"], ge=12, le=1000000)
+
+    @model_validator(mode="before")
+    @classmethod
+    def one_method(cls, data):
+        if isinstance(data, dict) and isinstance(data.get("method"), str):
+            data = data | {"method": [data["method"]]}
+        return data
+
+    @model_validator(mode="after")
+    def stated(self):
+        if not self.reason.strip():
+            raise ValueError("reason must say why code fits this subject better than generation, or that the user asked for it")
+        if len(set(self.method)) != len(self.method):
+            raise ValueError("Name each method once")
+        return self
 
 
 class BlenderEditRequest(StrictModel):
@@ -327,6 +368,7 @@ class BlenderEditRequest(StrictModel):
     revision: RevisionId
     script: str = Field(min_length=1)
     description: str = ""
+    inputs: ScriptInputs
     parameters: dict[str, JsonValue] = Field(default_factory=dict)
     preserve_animations: bool = True
     require_animation: bool = False

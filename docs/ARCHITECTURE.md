@@ -14,9 +14,17 @@
 
 ```mermaid
 flowchart TD
-    A[요청] --> B[LLM: 목표와 합격 기준, 방법 선택]
+    A[요청] --> A2[LLM: 목표와 합격 기준]
+    A2 --> B{부위마다<br/>무엇이 형태를 정하나}
 
-    B -- 새 모델, 기본 --> G1
+    B -- 보는 눈, 애매할 때도: 기본 --> IMG[참조 이미지<br/>받은 그림 / hub-imagegen]
+    IMG --> G1
+    B -- 얇은 것에 그린 그림 --> C1[원화: 휘어진 면에 입힘]
+    B -- 형태가 드러난 그림 --> C2[입체: 외곽선, 픽셀, 높이]
+    B -- 크기, 격자, 반복 --> C3[규칙: 수치로 계산]
+    C1 --> C[blender-build<br/>LLM이 쓴 Blender 스크립트]
+    C2 --> C
+    C3 --> C
     B -. "Tripo로 만들어 줘" .-> T1
     B -. "직접 만들어 줘" .-> D[LLM이 Blender로 직접 모델링]
     B -- 기존 파일 --> I[가져오기]
@@ -35,14 +43,18 @@ flowchart TD
         T3[부품 분리 / 텍스처]
     end
 
-    G1 --> F[Blender: 정리, 내보내기, 검사, 렌더]
+    G1 --> F[Blender: 부위 합치기, 정리, 내보내기, 검사, 렌더]
     T1 --> F
+    C --> F
     D --> F
     I --> F
     F --> REV[새 revision: GLB, 편집 원본, 렌더, 기록]
     REV --> L{LLM이 결과를 보고 판단}
 
     L -- 고칠 곳이 있음, 요청한 범위까지 --> E[LLM의 편집<br/>형태, 재질, 리그, 동작, 클립 병합]
+    L -- 코드로 만든 부위가 어색함 --> C
+    L -- 생성한 모델을 복셀, 각진 스타일로 --> C
+    L -- LLM이 고른 코드가 세 번쯤 고쳐도 어색함 --> IMG
     L -- 리그가 필요 --> R1
     L -. "Tripo로 리깅해 줘" .-> T2
     L -- 의미대로 나눔 --> P[LLM이 렌더를 보고<br/>부품 이름과 점 지정]
@@ -81,8 +93,9 @@ flowchart TD
 | [comfy_bridge.py](../src/asset_auto/comfy_bridge.py) | `comfy-bridge` 제출·조회·해시 확인. 생성·리깅·분리·동작이 함께 사용 |
 | [blender_worker.py](../src/asset_auto/blender_worker.py) | headless 모델링·수정·정규화·단순화·렌더·출력 |
 | [blender_character_worker.py](../src/asset_auto/blender_character_worker.py) | 뼈·가중치·동작 보존, 공통 부모 변환, 애니메이션 샘플 렌더 |
-| [authoring.py](../src/asset_auto/authoring.py) | 편집·병합 요청과 입력 사본의 해시, 완료 부모 검증과 복구 |
+| [authoring.py](../src/asset_auto/authoring.py) | 새로 만들기·편집·병합 요청과 입력 사본의 해시, 완료 부모 검증과 복구 |
 | [blender_authoring_worker.py](../src/asset_auto/blender_authoring_worker.py), [blender_authoring_tools.py](../src/asset_auto/blender_authoring_tools.py) | 신뢰한 로컬 스크립트 실행·authoring context·실행 완료 체크포인트 |
+| [blender_build_tools.py](../src/asset_auto/blender_build_tools.py) | 그림과 규칙으로 형태를 만드는 도구: 휘어진 면, 외곽선 입체, 큐브, 각진 면, 재질 |
 | [animation_merge.py](../src/asset_auto/animation_merge.py) | 기준 GLB를 보존하며 호환되는 이름 있는 클립 전송 |
 | [animation_compare.py](../src/asset_auto/animation_compare.py) | 읽기 전용으로 클립·모델 보존을 정확히 비교 |
 | [assessment.py](../src/asset_auto/assessment.py), [motion_quality.py](../src/asset_auto/motion_quality.py), [blender_assessment_worker.py](../src/asset_auto/blender_assessment_worker.py) | 선택적 사용 조건 검사, 최종 GLB 샘플 분석·핵심 시점 렌더 |
@@ -99,11 +112,13 @@ flowchart TD
 
 ## 생성과 수정
 
-기본 provider인 `local`은 설치된 `comfy-bridge` CLI로 운영자의 게이트웨이에 작업을 제출하고(`engine`: `trellis` 기본 또는 `pixal3d`, 입력은 `image` 한 장이나 정면 포함 2–4방향 `views`), 검증된 결과를 `generated.glb`로 받아 Blender가 후처리합니다. 요청 ID를 제출 전에 `comfy-bridge.json`에 기록하며, 중단된 리비전은 `resume-generate`가 같은 ID를 조회만 합니다. trellis.cpp를 이 PC에서 직접 실행하는 `provider: "trellis"`는 예전 revision을 위해 남겨 둔 경로이며, 사용자가 지정할 때만 새 작업에 씁니다. 선택 기준과 `detail` 수준은 [생성 방식 선택](../.agents/skills/3d-assets/references/generation.md)에 있습니다. 이미지가 없으면 생성 요청을 거절합니다. 사용자가 명시적으로 선택한 `tripo`는 단일 이미지나 정면 포함 2–4방향 이미지를 업로드하고 원격 생성 결과를 같은 Blender 처리에 넘깁니다. 키 보유나 GPU 실패로 provider가 자동 전환되지는 않습니다. 스킬은 이미지를 Blender 도형으로 재구성하거나 import로 우회하는 대체를 금지하며, 코드도 `image`와 `procedural`·`import`를 섞은 요청을 거절합니다.
+기본 provider인 `local`은 설치된 `comfy-bridge` CLI로 운영자의 게이트웨이에 작업을 제출하고(`engine`: `trellis` 기본 또는 `pixal3d`, 입력은 `image` 한 장이나 정면 포함 2–4방향 `views`), 검증된 결과를 `generated.glb`로 받아 Blender가 후처리합니다. 요청 ID를 제출 전에 `comfy-bridge.json`에 기록하며, 중단된 리비전은 `resume-generate`가 같은 ID를 조회만 합니다. trellis.cpp를 이 PC에서 직접 실행하는 `provider: "trellis"`는 예전 revision을 위해 남겨 둔 경로이며, 사용자가 지정할 때만 새 작업에 씁니다. 선택 기준과 `detail` 수준은 [생성 방식 선택](../.agents/skills/3d-assets/references/generation.md)에 있습니다. 이미지가 없으면 생성 요청을 거절합니다. 사용자가 명시적으로 선택한 `tripo`는 단일 이미지나 정면 포함 2–4방향 이미지를 업로드하고 원격 생성 결과를 같은 Blender 처리에 넘깁니다. 키 보유나 GPU 실패로 provider가 자동 전환되지는 않습니다. 스킬은 눈으로 판단하는 형태를 Blender 도형으로 재구성하거나 import로 우회하는 대체를 금지하며, 코드도 `image`와 `procedural`·`import`를 섞은 요청을 거절합니다.
 
 Tripo의 비용 계획은 로컬 읽기 전용이며 선택 필드 `max_credits`는 기본값 100으로 예상치만 제한합니다. 표준 생성 예상 비용은 40이며, 명시적으로 요청한 표준 생성은 추가 크레딧 확인 없이 진행합니다. 유료 제출·상태 조회·결과 다운로드를 구분하고, 원격 task ID를 revision에 저장해 알려진 작업을 다시 과금하지 않고 이어받습니다. 제출 성공 여부가 불확실하면 자동 재전송하지 않고, 미리 기록한 번호로 Tripo 사용 기록에서 작업을 찾습니다. 키·입력·비용·복구 계약은 [Tripo 가이드](TRIPO.md)에 있습니다.
 
-`procedural`은 사용자가 명시적으로 요청한 경우 이름 있는 기본 도형을 조립하는 대안입니다. `import`는 제공된 기존 GLB/Blend를 가져옵니다. 기본 정적 경로는 정규화를 위해 계층을 평탄화하며 리그·동작을 거절합니다. `asset_kind: "character"`는 리그를 요구하고, `asset_kind: "animated"`는 리그 없이도 실제 object/morph 클립을 보존합니다. 둘 다 별도 worker로 계층·동작을 유지합니다. 정적 모델 수정은 추론이나 유료 API를 다시 실행하지 않으며, 리그·동작이 있는 부모는 `blender-edit`로 변경합니다.
+`blender-build`는 그림이나 수치가 형태를 정하는 부위를 새 에셋으로 만듭니다. LLM이 쓴 스크립트를 빈 장면에서 실행하고, 곡선·글자·수정자를 메시로 바꿔 내보냅니다. 스크립트·입력 파일·매개변수와 고른 방식, 그 이유를 revision에 함께 보관하므로 다른 수치로 다시 만들 수 있습니다. 언제 고르는지는 [스킬의 첫 단계](../.agents/skills/3d-assets/SKILL.md#first-choose-how-each-part-is-made), 쓰는 법은 [코드로 만드는 부위](../.agents/skills/3d-assets/references/code-built.md)에 있습니다.
+
+`procedural`은 이미 있는 기본 도형 recipe를 실행하는 이전 경로입니다. `import`는 제공된 기존 GLB/Blend를 가져옵니다. 기본 정적 경로는 정규화를 위해 계층을 평탄화하며 리그·동작을 거절합니다. `asset_kind: "character"`는 리그를 요구하고, `asset_kind: "animated"`는 리그 없이도 실제 object/morph 클립을 보존합니다. 둘 다 별도 worker로 계층·동작을 유지합니다. 정적 모델 수정은 추론이나 유료 API를 다시 실행하지 않으며, 리그·동작이 있는 부모는 `blender-edit`로 변경합니다.
 
 정적 생성·가져오기에서는 바닥 원점과 선택한 높이를 최종 단순화 이후 맞춥니다. 수정에서는 부모 revision의 `source.blend`를 읽어 새 revision을 만듭니다. 부분 변경의 배치를 유지하도록 전체 높이·원점 정규화를 다시 적용하지 않습니다. 캐릭터는 자동 감면·계층 평탄화를 하지 않습니다. 필요한 높이·바닥 정렬은 전체 메시와 armature의 공통 Empty 부모 변환으로 처리하며, 개별 메시·뼈의 상대 바인드와 동작 변환을 유지합니다.
 

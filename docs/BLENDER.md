@@ -6,7 +6,7 @@
 
 Blender 작업은 추론이 아니므로 comfy-bridge를 거치지 않고 이 런타임에서 바로 실행합니다.
 
-`blender-edit`는 완료된 부모의 원본과 LLM이 작성한 Python 스크립트를 복사해 새 revision에서 실행합니다. 임의의 로컬 `bpy` 코드를 실행하므로 샌드박스가 아닙니다. 음수 스케일로 뒤집은 물체에 뼈를 붙이면 GLB에서 면의 안팎이 뒤집히므로, 먼저 스케일을 적용합니다. 요청 범위에 맞게 작성·검토한 스크립트를 사용하며 웹 뷰어에는 실행 API가 없습니다. 기존 모델을 수정하는 기능을 새 메시의 TRELLIS/명시적 Tripo 추론 우회에 사용하지 않습니다.
+`blender-edit`는 완료된 부모의 원본과 LLM이 작성한 Python 스크립트를 복사해 새 revision에서 실행합니다. 임의의 로컬 `bpy` 코드를 실행하므로 샌드박스가 아닙니다. 음수 스케일로 뒤집은 물체에 뼈를 붙이면 GLB에서 면의 안팎이 뒤집히므로, 먼저 스케일을 적용합니다. 요청 범위에 맞게 작성·검토한 스크립트를 사용하며 웹 뷰어에는 실행 API가 없습니다. 새 모델을 스크립트로 만드는 [`blender-build`](#빈-장면에서-새로-만들기)는 그림이나 수치가 형태를 정하는 부위에 쓰며, 그 외의 형태를 생성 대신 조립하는 데 쓰지 않습니다. 고르는 기준은 [스킬의 첫 단계](../.agents/skills/3d-assets/SKILL.md#first-choose-how-each-part-is-made)에 있습니다.
 
 ## 스크립트로 편집
 
@@ -56,13 +56,44 @@ uv run --no-sync python -m asset_auto.cli job JOB_ID
 | --- | --- |
 | `objects`, `armatures` | 실제 scene 이름→object 매핑과 armature 목록 |
 | `parameters`, `source`, `output` | 요청 JSON과 복사된 원본·출력의 절대 `Path` |
+| `inputs` | 요청의 `inputs`에 적은 그림·모델 등의 사본, 이름→절대 `Path` |
 | `capture_rest()` | 의도적으로 object 기본 변환·morph 기본값을 바꾼 뒤, keyframe 전에 새 정지 상태 기록 |
 | `reset_pose()` | 클립을 유지한 채 기록된 object·morph·bone 기본 자세로 복귀 |
-| `new_action(owner, name)` | 기존 클립을 보관하고 고유 이름의 action/slot 시작 |
+| `new_action(owner, name)` | 기존 클립을 보관하고 고유 이름의 action/slot 시작. 여러 물체를 한 클립에 담으려면 목록으로 전달 |
 | `stash_action(owner, name=None)` | active action/slot을 내보낼 클립으로 보관 |
 | `bake_action(owner, name, frame_start, frame_end)` | 준비한 constraint·리타게팅 결과를 object/pose keyframe으로 bake |
 
+그림이나 규칙으로 형태를 만드는 `picture`, `material`, `tileable`, `normals`, `model`, `sheet`, `plate`, `blocks`, `voxels`, `facets`, `mesh`, `tile_uv`도 `context`에 있습니다. 인자와 예시는 [코드로 만드는 부위](../.agents/skills/3d-assets/references/code-built.md#write-it-and-run-it)를 참고합니다.
+
 좌표는 Blender Z-up·미터입니다. 뼈의 edit-mode 구조·메시 좌표·가중치·재질 변경에는 `capture_rest()`가 필요하지 않습니다. 임의의 리그 수정과 사용자 동작을 작성할 수 있지만, 학습된 동작 생성이나 자동 리타게팅 해법이 제공되는 것은 아닙니다. constraint는 최종 GLB에서 재현되도록 bake하고 실제 출력의 변형·클립을 확인합니다.
+
+## 빈 장면에서 새로 만들기
+
+`blender-build`는 같은 방식으로 스크립트를 실행하지만 부모 없이 빈 장면에서 시작해 새 에셋을 만듭니다.
+
+```json
+{
+  "asset_id": "crest-banner",
+  "method": ["artwork", "rule"],
+  "reason": "문장 그림이 곧 겉모습이고 천은 얇다. 깃대 길이는 천의 폭에서 정해진다.",
+  "script": "/absolute/runtime/.work/banner.py",
+  "inputs": {"banner": "/absolute/runtime/.work/banner.png"},
+  "parameters": {"height": 1.2},
+  "require_animation": true
+}
+```
+
+```sh
+uv run --no-sync python -m asset_auto.cli blender-build .work/banner.json --async
+```
+
+- `method`는 `artwork`(원화), `relief`(입체), `rule`(규칙) 중 하나 또는 목록이고, `reason`에는 무엇이 형태를 정하는지 적습니다. 둘 다 필수입니다.
+- 화면에 보이는 것은 모두 전달됩니다. 곡선·글자·수정자는 자동으로 메시가 됩니다. 자르기용 물체처럼 결과에 남기지 않을 것은 `hide_render`로 숨깁니다.
+- 원점·크기를 자동으로 맞추거나 삼각형을 줄이지 않습니다. `triangle_budget` 기본값 40,000을 넘으면 오류로 알립니다.
+- 노이즈처럼 GLB로 나가지 않는 셰이더 노드, 인스턴스, 면이 겹친 메시는 경고하거나 거절합니다.
+- 같은 에셋을 다시 만들 때 `revision`에 이전 버전을 적으면 parent로 연결됩니다.
+
+그림 준비, 도구, 예시 스크립트, 방식별 점검은 [코드로 만드는 부위](../.agents/skills/3d-assets/references/code-built.md)에 있습니다.
 
 ## 여러 동작을 하나의 GLB로
 
@@ -130,10 +161,11 @@ uv run --no-sync python -m asset_auto.cli compare-animations .work/compare-clips
 `authoring-request.json`에 요청·입력의 해시를 묶고 `input.glb`·`input.blend`·`script.py` 또는 병합용 `animation-N.glb` 사본을 보존합니다. 기존 생성 출처를 유지하며 완료 manifest의 `local_processing`에 편집 방식·입력·해시를 기록합니다. 정지 5방향과 `animation-previews.json`의 실제 PNG를 검토합니다. 최대 8클립×3프레임이므로 `preview_clips`로 이번에 바뀐 동작을 선택하고, 나머지는 미검토로 보고합니다. 프리셋의 조밀한 바닥 검사와 달리 임의 스크립트에 자연스러운 동작·접지·연속 충돌 검증이 자동 제공되지는 않습니다.
 
 ```sh
+uv run --no-sync python -m asset_auto.cli resume-blender-build ASSET_ID REVISION --async
 uv run --no-sync python -m asset_auto.cli resume-blender-edit ASSET_ID CHILD_REVISION --async
 uv run --no-sync python -m asset_auto.cli resume-merge-animations ASSET_ID CHILD_REVISION --async
 ```
 
 `job`의 실패 원인과 새 자식 revision을 확인해 해당 작업만 재개합니다. 스크립트 실행 후 `authored.blend`와 해시 체크포인트가 저장되었다면 렌더·출력 실패 후에도 스크립트를 다시 실행하지 않습니다. 체크포인트 이전에 중단되었다면 원본 사본에서 실행이 다시 필요할 수 있으므로 스크립트의 외부 부작용을 확인합니다. 입력이나 스크립트를 바꾸려면 기존 복구 요청을 변조하지 말고 새 편집을 시작합니다.
 
-MCP는 `edit_in_blender`, `merge_asset_animations`, `resume_blender_edit`, `resume_animation_merge`를 사용하고 반환 job을 `asset_job_status`로 확인합니다. Godot·뷰어는 대상 프로젝트의 필요나 명시적 미리보기 요청이 있을 때만 사용합니다.
+MCP는 `build_in_blender`, `edit_in_blender`, `merge_asset_animations`와 `resume_blender_build`, `resume_blender_edit`, `resume_animation_merge`를 사용하고 반환 job을 `asset_job_status`로 확인합니다. Godot·뷰어는 대상 프로젝트의 필요나 명시적 미리보기 요청이 있을 때만 사용합니다.
