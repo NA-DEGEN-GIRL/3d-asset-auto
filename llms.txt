@@ -19,7 +19,7 @@ Human guides are available in [English](README.en.md) and [한국어](README.md)
 - [Blender editing and clips](docs/BLENDER.en.md): Trusted local scripts for object/custom motion, rig/weight/material changes, compatible clip merging, animation preservation and checkpoint recovery.
 - [Making human motion](docs/MOTION.en.md): One goal and free choice of means; GEM-X video motion, Kimodo text motion, transitions, transfer to an existing rig, clip preservation and recovery.
 - [Usage and quality](docs/QUALITY.en.md): Purpose-based functional criteria, representation limits, playback contracts, optional final-GLB motion assessment, critical frames and scoped evidence.
-- [Image and video motion references](docs/MOTION_REFERENCES.en.md): Initial design for complex/creative clips, image, video and footage analysis through the `hub-imagegen`, `hub-videogen` and `hub-video-understanding` skills, timestamped frame review and comparison with the final motion.
+- [Image and video motion references](docs/MOTION_REFERENCES.en.md): Initial design for complex/creative clips, image, video and footage analysis through the `hub-imagegen`, `hub-videogen` and `hub-video-understanding` skills, timestamped frame review, and checking the finished motion or effect as a real-speed video.
 - [Surface diagnosis and finishing](docs/FINISHING.en.md): Locate the first damaged processing stage, distinguish seams/holes/fragments, and reuse a repair workflow only under matching conditions.
 - [Clip preservation comparison](docs/BLENDER.en.md#editing-one-clip-and-comparing-preservation): Read-only `compare-animations` / `compare_asset_animations`, declared clip edits, exact time/channel/model differences and limits of preservation evidence.
 

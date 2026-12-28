@@ -16,7 +16,32 @@ The agent uses a supplied image or prepares one with the `hub-imagegen` skill. T
 
 ## Flow and defaults
 
-Saying the words in quotes takes that path. Otherwise the path marked “default” is used.
+One request can use all three skills. The agent picks them from what you ask for. **★ marks a skill supplied by AI Account Hub.**
+
+```text
+Request
+ │
+ ▼
+[Agent] picks the skills that fit the request
+ │
+ ├─ 3D model, rig, motion ─────────── 3d-assets  → reviewed GLB
+ ├─ effects: magic, impacts, fire ─── game-vfx   → effect in the game engine / web preview
+ │   ├ needs a solid object ───────── handed to 3d-assets, which returns a GLB
+ │   └ sound requested too ────────── ★ hub-soundgen / voices and editing: game-audio
+ └─ sound, music, voices ──────────── game-audio → WAV
+
+   Hub skills they share
+   ├ make or edit images ──────────── ★ hub-imagegen
+   ├ make reference video ─────────── ★ hub-videogen
+   ├ analyze video ────────────────── ★ hub-video-understanding
+   └ effects, ambience, instrumentals ★ hub-soundgen
+```
+
+Per skill: [3D models](#3d-models-3d-assets) · [game effects](#game-effects-game-vfx) · [sound](#sound-game-audio) · [tools behind the Hub skills](#tools-behind-the-hub-skills)
+
+In the charts below, saying the words in quotes takes that path. Otherwise the path marked “default” is used.
+
+### 3D models: `3d-assets`
 
 ```text
 Request
@@ -29,7 +54,7 @@ Request
  │
  │  Ways the agent chooses itself ("generate it" or "by code" is followed)
  ├─ the eye, or in doubt ─────────── generation (default): characters, creatures, statues, furniture, weapons
- │   ├ reference image ───────────── the supplied one, otherwise made with hub-imagegen
+ │   ├ reference image ───────────── the supplied one, otherwise made with ★ hub-imagegen
  │   ├ model ─────────────────────── comfy-bridge: TRELLIS.2 / "with Pixal3D"
  │   └ voxel or faceted style ────── a script converts the generated model
  ├─ a drawing on something thin ──── code, artwork: laid on a bent surface (wings, banners, capes)
@@ -67,11 +92,13 @@ Request
  │   └ "with Tripo" ──────────────── Tripo API: segmentation (paid) ↩
  │
  ├─ needs human motion ───────────── only the goal is set, the agent picks the method (a named method is followed)
- │   ├ video ─────────────────────── comfy-bridge: GEM-X ↩
+ │   ├ video ─────────────────────── supplied / ★ hub-videogen → comfy-bridge: GEM-X ↩
  │   ├ text ──────────────────────── comfy-bridge: Kimodo ↩
  │   ├ join two motions ──────────── comfy-bridge: transition ↩
- │   ├ own work ──────────────────── agent watches a video and animates in Blender ↩
+ │   ├ own work ──────────────────── agent studies a video with ★ hub-video-understanding, animates in Blender ↩
  │   └ "with Tripo" ──────────────── Tripo API: motion preset (paid, only on a Tripo rig) ↩
+ │
+ ├─ check finished motion ────────── renders from several angles + ★ hub-video-understanding when useful
  │
  ├─ hair on request ──────────────── AnyHair (not through the bridge) → wind video / Unreal file
  │
@@ -97,6 +124,92 @@ Request
 
 Checked on 2026-12-27 against comfy-bridge 1.13.0 and Tripo's price list. The bridge owns the defaults of local generation and Kimodo, so they can change with its version. Tripo is used only when you say so, and generation, rigging, segmentation and motion are chosen separately. The [architecture guide](docs/ARCHITECTURE.en.md) has a flow chart with the role of each file.
 
+### Game effects: `game-vfx`
+
+```text
+Request
+ │
+ ▼
+[Agent] settles the target engine, the camera and what players should see
+ │
+ ├─ small edit ────────────────────── repair only the faulty layer, compare under the same conditions
+ └─ new effect or rebuild
+     │
+     ├ reference video supplied ───── analyzed first with ★ hub-video-understanding (required)
+     │   ├ event table ────────────── time, spread, cooling, fade per event → checked on source frames
+     │   └ analysis unavailable ───── closely spaced frames instead, and the report says so
+     └ too little reference ───────── ★ hub-imagegen / ★ hub-videogen (within what you allowed)
+ │
+ ▼
+[Agent] chooses how to make each layer
+ │
+ ├─ flames, lightning, trails, sparks shaders, meshes and particles of the target engine
+ ├─ artwork, textures ─────────────── ★ hub-imagegen
+ ├─ solid objects ─────────────────── 3d-assets
+ └─ fluids, destruction ───────────── baked in Blender when needed
+ │
+ ▼
+[Engine / web] combined in the real playback view   ◀── every ↩ returns here
+ │
+ ▼
+[Agent] reviews
+ │
+ ├─ stills ────────────────────────── same moments as the reference, several angles, backgrounds, occlusion
+ ├─ whole motion ──────────────────── recorded at real speed → compared with ★ hub-video-understanding
+ ├─ looks wrong ───────────────────── repair the layer that causes it ↩
+ ├─ sound requested too ───────────── starts once the visual timing is settled
+ │   ├ effects, ambience ──────────── ★ hub-soundgen (default): one file per event
+ │   ├ speech, "with ElevenLabs" ──── game-audio
+ │   ├ "you choose the sound tool" ── the agent picks a tool for each sound
+ │   └ placement ──────────────────── first sound and peak are measured → checked again with sound ↩
+ └─ accepted ──────────────────────── effect files and sources, event times, sound
+```
+
+### Sound: `game-audio`
+
+This skill lives in its own repository, [game-audio-auto](https://github.com/NA-DEGEN-GIRL/game-audio-auto). Without it, `hub-soundgen` can still make effect sounds.
+
+```text
+Request
+ │
+ ▼
+[Agent] settles which event the sound belongs to, its length and its mood
+ │
+ │  Default tool for each kind of sound
+ ├─ effects, ambience ─────────────── ★ hub-soundgen (default) / "with ElevenLabs"
+ ├─ instrumental music ────────────── ★ hub-soundgen (default, up to 180 s) / "with ElevenLabs"
+ ├─ song with lyrics ──────────────── ElevenLabs Music (default): your lyrics as given, or written by the agent
+ ├─ speech, narration ─────────────── Gemini TTS + density finish (default) / "with ElevenLabs"
+ │
+ │  Words that change how the tool is chosen
+ ├─ "you choose" ──────────────────── the agent picks for each sound → says what it used and why
+ ├─ a voice you already accepted ──── that voice and model are kept
+ │
+ └─ existing recording ────────────── import
+ │
+ ▼
+[Edit] trim · level · fade · loop → save a new version, keep the original   ◀── ↩ returns here
+ │
+ ▼
+[Review] measurements + listening where the session can hear
+ │
+ ├─ sounds wrong ──────────────────── fixed by editing ↩, or made again within the request
+ └─ accepted ──────────────────────── WAV and playback information
+```
+
+### Tools behind the Hub skills
+
+The same skill uses different tools depending on the model that handles your request. A matching tool of the session's own comes first, otherwise the Hub. Saying “with Hub MCP” uses only the Hub.
+
+| Skill | GPT session | Gemini session | Claude session |
+| --- | --- | --- | --- |
+| `hub-imagegen` | own tool | own tool | **Hub** → OpenAI |
+| `hub-soundgen` | own Sound plugin, otherwise Hub | **Hub** → OpenAI Sound | **Hub** → OpenAI Sound |
+| `hub-video-understanding` | own tool | own tool | **Hub** → GPT |
+| `hub-videogen` | **Hub** → Muse, otherwise Grok | **Hub** → Muse, otherwise Grok | **Hub** → Muse, otherwise Grok |
+
+Checked on 2026-12-29 against the skill documents of Hub 0.17.0. The Hub skills own these choices, so they can change with the Hub version.
+
 ## Documentation
 
 | Task | Guide |
@@ -113,7 +226,7 @@ Checked on 2026-12-27 against comfy-bridge 1.13.0 and Tripo's price list. The br
 | Protect shared GPUs and set CPU budgets | [Resource policy](docs/RESOURCES.en.md) — private operator settings and actual worker enforcement |
 | Define functional criteria and review each motion | [Quality](docs/QUALITY.en.md) |
 | Plan image/video references for difficult or creative motion | [Motion references](docs/MOTION_REFERENCES.en.md): image and video skills (`hub-imagegen`, `hub-videogen`, `hub-video-understanding`), frame review and Blender application |
-| Author and review game effects | [game-vfx skill](.agents/skills/game-vfx/SKILL.md), [design and execution](docs/GAME_VFX_DESIGN.en.md), [VFX authoring and experiments](docs/VFX.en.md): choose authoring and playback for the destination project |
+| Author and review game effects | [game-vfx skill](.agents/skills/game-vfx/SKILL.md), [design and execution](docs/GAME_VFX_DESIGN.en.md), [VFX authoring and experiments](docs/VFX.en.md): choose authoring and playback for the destination project, with [sound](.agents/skills/game-vfx/references/workflow.md#sound) on request |
 | Evaluate the VFX skill in a fresh LLM session | [Independent-session testing](docs/VFX_TESTING.en.md): real requests, per-effect results and failure evidence |
 | Maintain the repository | [Agent instructions](AGENTS.md) |
 | Understand data flow and validation states | [Architecture](docs/ARCHITECTURE.en.md) |
@@ -159,7 +272,7 @@ The fire example is not fluid simulation, and the ice uses precomputed movement 
 
 For several motions, complete **references → authoring → multiview/playback review → repair and recheck for each clip**, then deliver them together. Repeated or side-swapped generated poses need diagnosis; use existing motion or video when images cannot resolve sequencing. Do not compress the entire requested set into one or two overview sheets. See [per-clip completion](docs/QUALITY.en.md#complete-each-requested-clip).
 
-For difficult or creative motion, plan image and temporal references during initial design. The `hub-videogen` skill from AI Account Hub (Muse Video or Grok Imagine) can film the character itself performing the motion, as a reference or as input for a GEM-X draft, after the video's structure and contacts are inspected. The `hub-video-understanding` skill can report the order and times of events in footage. Video tools and FFmpeg are optional reference tools and are not added to the default installation.
+For difficult or creative motion, plan image and temporal references during initial design. The `hub-videogen` skill from AI Account Hub (Muse Video or Grok Imagine) can film the character itself performing the motion, as a reference or as input for a GEM-X draft, after the video's structure and contacts are inspected. The `hub-video-understanding` skill reports the order and times of events in footage and [checks finished motion and effects](docs/MOTION_REFERENCES.en.md#check-finished-motion-as-video) as real-speed video. Video tools and FFmpeg are optional reference tools and are not added to the default installation.
 
 After a scoped clip edit, [compare preservation](docs/BLENDER.en.md#editing-one-clip-and-comparing-preservation). A data change calls for diagnosis: the tool does not replace pose/timing comparison of resampled motion or visual review.
 

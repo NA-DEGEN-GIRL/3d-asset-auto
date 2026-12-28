@@ -42,7 +42,7 @@ Review proportions, silhouette and readability at the normal viewing scale. Add 
 | Geometry, surface and material | Distinguish geometry, normal and material defects: unintended holes, dents, noise, shading problems and seams. Preserve intended openings, thin surfaces, UV splits and style instead of blanket welding/smoothing. |
 | Change over time | Inspect transitions, range limits and contact onset/release as well as key poses. Check intended-speed playback when timing matters. Inspect several loop cycles for pops, stalls and unwanted speed changes, and support-point sliding for locomotion. Endpoints and isolated poses do not prove the complete motion. |
 
-Inspect the **final GLB**. A correct source Blend does not prove export preserved deformation/materials/clips. Critical PNGs support pose comparison; playback or time-preserving sequences support transition/rhythm review. Disclose unobserved playback instead of approving it. A custom web app is not mandatory.
+Inspect the **final GLB**. A correct source Blend does not prove export preserved deformation/materials/clips. Critical PNGs support pose comparison; playback or time-preserving sequences support transition/rhythm review. If you cannot watch playback, render the result as a video and [check it with video analysis](MOTION_REFERENCES.en.md#check-finished-motion-as-video); disclose playback nobody observed instead of approving it. A custom web app is not mandatory.
 
 For processing-induced surface damage, compare generation, cleanup, rigging and export using [finishing diagnosis](FINISHING.en.md). Separate UV/normal splits, real holes and isolated components.
 

@@ -32,6 +32,16 @@ Prepare adequate references per effect. A combined mood board may establish a co
 
 Separate adopted expressions from rejected artifacts. If still images leave timing or spatial relationships unclear, use a short temporal reference or a rough animated study; do not keep adding panels that repeat the same ambiguous pose. Match important events rather than frame numbers when reference and final durations differ. Keep usable media and generation metadata, excluding tokens and raw credential-bearing logs.
 
+### Read a supplied reference video
+
+Do this before building a new effect or a redesign from the user's video. Stills show what the effect looks like, but hide how fast it spreads, cools and breaks up.
+
+1. Hand the original clip to `hub-video-understanding`. It uses the session's own video tool when that fits and the Hub otherwise; either counts. Leave out player controls, repeats and other parts that do not belong to the effect.
+2. Ask for the order and time of every event. For each main form ask how it appears, spreads, changes color and brightness, breaks up and disappears. Use short windows for fast parts.
+3. Confirm the important times on the original frames. Then write a short table of events, times and what to reproduce. Build from it and use the same table for the final comparison.
+
+If the video may not be uploaded or the analysis fails, use dense frames and the brightness curve [below](#motion-evidence-without-watching-playback), and report that the reference was not analyzed as video. A narrow edit that does not depend on the reference needs none of this.
+
 ## Choose the production path
 
 Use the simplest representation that meets the intended camera, interaction and quality requirements:
@@ -83,9 +93,22 @@ Bind causally related layers to the same event positions and playback clock. Dis
 
 For conditional or repeated effects, distinguish a cue for the attempt from evidence of its result. A zone can persist with no targets; a hit belongs to the struck target at contact, a status to whoever actually acquired it, for as long as it lasts. Check a contrasting outcome that would expose a false cue. In a preview, reproduce the trigger when possible; say which events are simulated.
 
-If sound is requested, pass the visible material, motion, intended rhythm and event anchors to the available `game-audio` skill or the project's audio workflow. Distinguish cue scheduling from onset delay inside the recording. Review combined playback when available, keeping actual listening separate from cue or waveform checks. Anticipation, tails and staggered accents may support one event without aligning every visual and sonic maximum.
-
 For an existing game project, implement or adapt only its renderer path. A web viewer's material override or particle layer is not embedded in the GLB. Engine-agnostic delivery can preserve ingredients and intent, but should not claim untested portability.
+
+## Sound
+
+Make sound when it is requested. A visual-only request stays silent; the report may offer it.
+
+**Tool.** `hub-soundgen` makes effect sounds, ambience and music. If the user names another tool for the sound, use that one for the sound only. If they leave the sound tool to you, choose it yourself for each sound; the `game-audio` skill's “When the choice is yours” section says by what. That skill also handles ElevenLabs, songs with lyrics, every spoken word, and trimming, layering and loops. If the needed skill is missing, deliver the visual effect with a cue list and say what is missing. Do not synthesize placeholder beeps or noise.
+
+1. **Settle the visual timing first** and list the events with their seconds: each swing, the hit, the burning tail. Retiming later moves the cues; it rarely needs new recordings.
+2. **Make one file per game event** so the game can trigger, vary and cut them separately. Give a repeated event, such as a three-swing combo, different takes or clearly different weights. One timed clip for everything suits only a fixed sequence such as a cutscene.
+3. **Describe what is seen:** material, weight, size, speed, distance, a clean start and how long it rings out, matched to the visible duration. Exclude voices and music unless they are wanted.
+4. **Place each file by its audible start.** Recordings often begin with a short silence, and an impact may build up before its peak. Measure both in the file, then schedule the file early enough that the sound meets the picture. Record the file, event time and offset.
+5. **Finish the file, not only the preview.** Trim, fade or level a copy, keep the original and deliver the finished file; a fade or gain that exists only in preview code is lost in the game. Leave out a take that came back nearly silent, or make it again.
+6. **Check the mix:** the main hit stands out without covering the beats after it, overlapping cues do not clip, and tails last as long as the visible fire or debris, then end or fade naturally. Not every visual maximum needs a sound.
+
+Keep scheduled, measured and heard apart in the report. A waveform shows level and onset, not whether it sounds right. A recording of the effect with its sound can go through the [video check](../../../../docs/MOTION_REFERENCES.en.md#check-finished-motion-as-video) with audio included. Report that as the tool's account and leave the final listening to the user.
 
 ## Web preview
 
@@ -110,7 +133,7 @@ Reuse the project's playback/capture path, verifying that it reaches the intende
 Use the project’s review record or short local notes. Keep only the context needed to repeat or distinguish cases: effect/variant/tier, source/input revision, event or time, camera/resolution and scene/screen settings, capture path and actual rendered state, inspection status and observation. Link corresponding before/after cases for repairs and reuse unchanged context for narrow edits. Confirm the requested state has rendered; selected controls or file counts do not establish coverage. Distinguish captured from inspected; an adapter cannot assign artistic approval.
 
 1. Inspect the final rendered effect at normal game distance and any revealing close-up. Compare reference and result at the adopted events: buildup, peak, contact/release and decay where relevant. Match camera and framing enough for a useful comparison.
-2. For spatial work, hold the same defining instant across revealing angles. Watch transitions and pulses at the intended speed. Step across a suspect change, including the first visible frame and either side of a handoff, to catch stale or duplicate layers. If you cannot watch playback, use the [motion evidence](#motion-evidence-without-watching-playback) below and leave real-time feel unverified.
+2. For spatial work, hold the same defining instant across revealing angles. Watch transitions and pulses at the intended speed. Step across a suspect change, including the first visible frame and either side of a handoff, to catch stale or duplicate layers. If you cannot watch playback, use the [motion evidence](#motion-evidence-without-watching-playback) below, including a video check of the complete effect, and leave real-time feel to the user.
 3. Test relevant scene conditions: bright/dark backgrounds, foreground occluders, nearby geometry, ground contact, simultaneous instances and supported scale changes. When optional screen treatments contribute, compare the spatial effect with them disabled and in the final composition; required materials or post-processing remain part of its representation. Check empty/prestart time, cancellation, restart and post-lifetime behavior when part of the contract. Choose coverage from the effect's risks, not a universal number of images.
 4. Record the defect, moment, view, failed criterion and likely source. For a meaningful visual repair, identify the improvement sought and any visible strength at risk. Correct the responsible authoring, bake/export or runtime component, then compare under the same relevant conditions, including plausible regressions in untouched effects. Record the observed tradeoff: a repair is incomplete if the defect remains or a defining feature no longer reads as intended. Keep or restore a useful prior version and change the responsible layer or approach when needed.
 5. Separate structural correctness, visual expression and target integration. Compare the complete result with the adopted quality target at normal playback and viewing distance, beyond isolated details or defect-free frames. A working component study remains incomplete when its defining shape, timing or material character is missing. Record the remaining visible difference and repair its cause, or report the concrete limit preventing completion.
@@ -130,7 +153,7 @@ Separate stills hide timing errors: each frame can look right while the effect p
   ```
 
   Dividing each `YAVG` by 2.55 gives the lit percentage. Choose a threshold that separates the effect from its scene, and hide interface overlays.
-- **Video analysis, if a tool is available and the upload is permitted:** give it a capture of the effect, the reference, a bounded interval and a specific question, such as when the flash peaks or whether motion stalls. Confirm its answer against frames. It reads sampled frames, so it is a second observer, not proof of impact or feel.
+- **Video check of the complete effect:** when the upload is permitted, record the effect and hand it to `hub-video-understanding` with the reference and questions answered with a time, as in [checking finished motion](../../../../docs/MOTION_REFERENCES.en.md#check-finished-motion-as-video). Confirm its answer against frames. It reads sampled frames, so it is a second observer, not proof of impact or feel.
 
 A clip assembled from seeked frames shows authored timing only; stutter needs a real-time recording or frame-time measurement. Intentional differences from the reference are fine when recorded with a reason. Finish by naming the seconds, speed and camera the user should watch to judge what remains unverified.
 

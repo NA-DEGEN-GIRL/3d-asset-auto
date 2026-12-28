@@ -49,11 +49,23 @@ If the user names a video tool the skill does not cover, use only that tool and 
 
 ## Video analysis
 
-When you need to know **what happens when** in supplied or generated footage, use `hub-video-understanding`: the order of events, when a foot lands and lifts, the length of a cycle, an unwanted cut. It can also compare the reference with your result clip rendered as a video at the same speed.
+When you need to know **what happens when** in supplied or generated footage, use `hub-video-understanding`: the order of events, when a foot lands and lifts, the length of a cycle, an unwanted cut. Use it on your own result too, see [checking finished motion](#check-finished-motion-as-video).
 
 - **Ask a narrow question.** Name the events of this clip, the time window and the comparison criteria instead of asking for a general summary.
 - **Answers rest on sampled frames.** Times are approximate and brief events can be missed. For contact moments, pose comparison or penetration, look at the original frames yourself as described below. Through the Hub you receive a written answer with evidence times, not the frames.
 - **Not its job:** [GEM-X](MOTION.en.md) extracts 3D motion from a video, and FFprobe reads plain duration or frame rate. An analysis answer does not replace the [multi-angle review](QUALITY.en.md#staged-rig-and-motion-diagnosis) of the final GLB.
+
+### Check finished motion as video
+
+Stills easily miss a peak that comes too early, a hitch or an odd speed. **When flow or timing matters, turn the final clip or effect into a video and check that.** Watch it yourself if the session can view playback; otherwise hand it to `hub-video-understanding`. Send only material that may be uploaded.
+
+1. Fix the defects visible in stills first. Then record the final GLB or the effect in the game from start to end at **real speed, a constant frame rate and the normal game camera**. Join at least two cycles of a loop.
+2. If there is a reference video, join both side by side into one clip that starts at a shared event, and ask for a comparison. If you give two files instead, state at which second the same event falls in each.
+3. Write what you need as questions answered with a time, such as “at what second is the third hit brightest”, “is there a stretch where the foot slides on the floor” or “does the fire cut off suddenly before it fades”.
+4. For fast motion, ask for the full frame rate in short windows of at most 10 frames. If an event shorter than 0.2 seconds still stays unclear, add a separate slowed copy of just that stretch and state the factor. Do not judge the feel at real speed from this copy.
+5. Look at the original frames at the times in the answer, repair what you confirm, and check again under the same conditions.
+
+For a result with sound, put the sound in the video and ask for the audio to be analyzed as well: it helps find where picture and sound drift apart, or stray speech and noise. The answer is another model's observation: it tells you where to look again and is not an approval. If the analysis fails, use matched frames and sound measurements instead, and report that the video check did not take place. Judge penetration and contact from stills at several angles, and the final feel from the user's playback.
 
 ## Preserve outputs and inspect frames
 
