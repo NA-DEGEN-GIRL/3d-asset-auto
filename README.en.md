@@ -58,7 +58,7 @@ In the charts below, saying the words in quotes takes that path. Otherwise the p
  │   ├ ★ hub-video-understanding ── analyze video: GPT
  │   └ ★ hub-soundgen ───────────── effects, ambience, instrumentals: OpenAI Sound
  │
- ├─ direct API calls ────────────── game-audio: Gemini TTS, ElevenLabs / 3d-assets: "with Tripo"
+ ├─ direct API calls ────────────── game-audio: ElevenLabs, Gemini TTS / 3d-assets: "with Tripo"
  └─ on this machine ─────────────── Blender, game engine and web preview, sound editing, hair tool
 ```
 
@@ -211,7 +211,10 @@ Request
  ├─ effects, ambience ─────────────── ★ hub-soundgen (default) / "with ElevenLabs"
  ├─ instrumental music ────────────── ★ hub-soundgen (default, up to 180 s) / "with ElevenLabs"
  ├─ song with lyrics ──────────────── ElevenLabs Music (default): your lyrics as given, or written by the agent
- ├─ speech, narration ─────────────── Gemini TTS + density finish (default) / "with ElevenLabs"
+ ├─ speech, narration ─────────────── ElevenLabs v4 (default) / "with Gemini"
+ │   ├ a named character ──────────── 3 voice candidates from a description → one is stored and reused
+ │   ├ passers-by, narration ──────── a native speaker from the public voice library
+ │   └ shouting, strong emotion ───── settle who hears it and when → 3 takes, one delivered
  │
  │  Words that change how the tool is chosen
  ├─ "you choose" ──────────────────── the agent picks for each sound → says what it used and why

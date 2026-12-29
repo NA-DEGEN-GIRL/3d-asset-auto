@@ -58,7 +58,7 @@ LLM은 제공된 이미지를 쓰거나 `hub-imagegen` 스킬로 참조를 준�
  │   ├ ★ hub-video-understanding ── 영상 분석: GPT
  │   └ ★ hub-soundgen ───────────── 효과음, 환경음, 연주곡: OpenAI Sound
  │
- ├─ API 직접 호출 ───────────────── game-audio: Gemini TTS, ElevenLabs / 3d-assets: "Tripo로"
+ ├─ API 직접 호출 ───────────────── game-audio: ElevenLabs, Gemini TTS / 3d-assets: "Tripo로"
  └─ 이 PC에서 실행 ──────────────── Blender, 게임 엔진과 웹 미리보기, 소리 편집, 머리카락 도구
 ```
 
@@ -211,7 +211,10 @@ LLM은 제공된 이미지를 쓰거나 `hub-imagegen` 스킬로 참조를 준�
  ├─ 효과음, 환경음 ─────────── ★ hub-soundgen (기본) / "ElevenLabs로"
  ├─ 배경음악 (연주곡) ──────── ★ hub-soundgen (기본, 180초까지) / "ElevenLabs로"
  ├─ 가사가 있는 노래 ───────── ElevenLabs Music (기본): 받은 가사 그대로, 없으면 LLM이 씀
- ├─ 대사, 내레이션 ─────────── Gemini TTS + 밀도 강화 (기본) / "ElevenLabs로"
+ ├─ 대사, 내레이션 ─────────── ElevenLabs v4 (기본) / "Gemini로"
+ │   ├ 이름 있는 캐릭터 ────── 설명대로 목소리 후보 3개 → 하나를 골라 저장하고 계속 씀
+ │   ├ 행인, 내레이션 ──────── 공개 목소리 중 그 언어의 원어민
+ │   └ 외침처럼 격한 대사 ──── 누구에게 어떤 순간에 하는 말인지 정함 → 3번 만들어 하나를 전달
  │
  │  고르는 방식을 바꾸는 말
  ├─ "알아서" ───────────────── 소리마다 LLM이 직접 고름 → 무엇을 왜 골랐는지 알려 줌
