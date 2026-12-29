@@ -45,7 +45,7 @@ uv run --no-sync python scripts/bootstrap.py
 uv run --no-sync python -m asset_auto.cli doctor
 ```
 
-The installer defaults to `--only core`, which is Blender. `comfy-bridge` is a separate program with its own installation and private gateway settings. Put it on PATH, or name it in the `comfy_bridge` field or `ASSET_AUTO_COMFY_BRIDGE` ([configuration](#6-existing-tools-and-configuration)), then check the connection:
+The installer defaults to `--only core`, which is Blender. [`comfy-bridge`](https://github.com/NA-DEGEN-GIRL/comfy-bridge) is a separate program with its own installation and private gateway settings. Put it on PATH, or name it in the `comfy_bridge` field or `ASSET_AUTO_COMFY_BRIDGE` ([configuration](#6-existing-tools-and-configuration)), then check the connection:
 
 ```sh
 comfy-bridge doctor --json
@@ -59,7 +59,7 @@ The pinned portable tool versions are defined in [scripts/bootstrap.py](scripts/
 
 ## 3. Inputs and verification
 
-Run one reference-image request as described in QUICKSTART and report the installation verified only after real inference succeeds. For a text-only request, the agent prepares a reference with the optional `hub-imagegen` skill or, without it, the session's built-in image tool. This runtime has no text-to-image service. If neither an image nor that capability is available, request a reference instead of constructing Blender primitives from the prompt.
+Run one reference-image request as described in QUICKSTART and report the installation verified only after real inference succeeds. For a text-only request, the agent prepares a reference with the optional `hub-imagegen` skill from [AI Account Hub](https://github.com/NA-DEGEN-GIRL/ai-account-hub) or, without it, the session's built-in image tool. This runtime has no text-to-image service. If neither an image nor that capability is available, request a reference instead of constructing Blender primitives from the prompt.
 
 Rigging, segmentation and human motion need no further installation: they are other tasks of the same gateway. See [rigging and segmentation](docs/CHARACTERS.en.md) and [human motion](docs/MOTION.en.md). Blender edits, object motion, the `idle`/`walk`/`run` presets and clip merging use no inference.
 

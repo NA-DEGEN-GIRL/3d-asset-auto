@@ -10,13 +10,13 @@ Local tools for asking an LLM to generate, edit and review 3D assets. The defaul
 
 The agent uses a supplied image or prepares one with the `hub-imagegen` skill. This runtime does not include a text-to-image service. **Godot checks are for relevant destination projects; an interactive viewer or browser check requires a user request.** The default review uses local renders without a browser.
 
-**Local AI inference belongs to `comfy-bridge`.** It sends model generation, rig drafts, part segmentation and human-motion drafts to your own Comfy3D server and runs them automatically. The one exception is the hair tool, used only on request. Looking, judging and correcting is done by the agent with this skill and Blender. A Tripo-generated model is also edited locally, without new paid work.
+**Local AI inference belongs to [`comfy-bridge`](https://github.com/NA-DEGEN-GIRL/comfy-bridge).** It sends model generation, rig drafts, part segmentation and human-motion drafts to your own Comfy3D server and runs them automatically. The one exception is the hair tool, used only on request. Looking, judging and correcting is done by the agent with this skill and Blender. A Tripo-generated model is also edited locally, without new paid work.
 
 **For human motion only the goal is set; the agent chooses the means.** It can take motion from a video (GEM-X), make it from text (Kimodo), build it itself after watching a video, or combine these. A method you name, such as “with GEM-X”, is followed. Automatic motion is a draft that is reviewed and corrected for the character. See [making human motion](docs/MOTION.en.md).
 
 ## Flow and defaults
 
-One request can use all three skills. The agent picks them from what you ask for. **★ marks a skill supplied by AI Account Hub.**
+One request can use all three skills. The agent picks them from what you ask for. **★ marks a skill supplied by [AI Account Hub](https://github.com/NA-DEGEN-GIRL/ai-account-hub).**
 
 ```text
 Request
@@ -29,17 +29,49 @@ Request
  │   ├ needs a solid object ───────── handed to 3d-assets, which returns a GLB
  │   └ sound requested too ────────── ★ hub-soundgen / voices and editing: game-audio
  └─ sound, music, voices ──────────── game-audio → WAV
-
-   Hub skills they share
-   ├ make or edit images ──────────── ★ hub-imagegen
-   ├ make reference video ─────────── ★ hub-videogen
-   ├ analyze video ────────────────── ★ hub-video-understanding
-   └ effects, ambience, instrumentals ★ hub-soundgen
 ```
 
-Per skill: [3D models](#3d-models-3d-assets) · [game effects](#game-effects-game-vfx) · [sound](#sound-game-audio) · [tools behind the Hub skills](#tools-behind-the-hub-skills)
+Go to: [repositories and how they connect](#repositories-and-how-they-connect) · [3D models](#3d-models-3d-assets) · [game effects](#game-effects-game-vfx) · [sound](#sound-game-audio) · [tools behind the Hub skills](#tools-behind-the-hub-skills)
 
 In the charts below, saying the words in quotes takes that path. Otherwise the path marked “default” is used.
+
+### Repositories and how they connect
+
+```text
+[Agent session] Claude, GPT, Gemini. Reads the skills, judges, passes files from tool to tool
+ │
+ │  Skills that decide what to make and how
+ ├─ 3d-assets, game-vfx ─────────── 3d-asset-auto (this repository)
+ ├─ game-audio ──────────────────── game-audio-auto
+ │
+ │  Where the skills send work
+ ├─ comfy-bridge ────────────────── AI models on your own GPU server, used by 3d-assets
+ │   └ SSH or same machine ──────── Comfy3D gateway → ComfyUI
+ │       ├ model generation ─────── TRELLIS.2, Pixal3D
+ │       ├ rigging ──────────────── SkinTokens
+ │       ├ part split ───────────── GeoSAM2, split by shape
+ │       └ human motion ─────────── GEM-X, Kimodo, transitions
+ │
+ ├─ AI Account Hub ──────────────── outside AI services on your accounts, shared by all three skills
+ │   ├ ★ hub-imagegen ───────────── make or edit images: OpenAI, Gemini
+ │   ├ ★ hub-videogen ───────────── make reference video: Muse, Grok
+ │   ├ ★ hub-video-understanding ── analyze video: GPT
+ │   └ ★ hub-soundgen ───────────── effects, ambience, instrumentals: OpenAI Sound
+ │
+ ├─ direct API calls ────────────── game-audio: Gemini TTS, ElevenLabs / 3d-assets: "with Tripo"
+ └─ on this machine ─────────────── Blender, game engine and web preview, sound editing, hair tool
+```
+
+**`comfy-bridge` and the Hub are not connected to each other.** The agent checks each result and carries the file across: an image from `hub-imagegen` goes into `comfy-bridge` to become a model, and a clip from `hub-videogen` goes into GEM-X to become motion. When the session has a matching tool of its own, a ★ skill [uses that first](#tools-behind-the-hub-skills) instead of the Hub.
+
+| Repository | What it does | Without it |
+| --- | --- | --- |
+| **3d-asset-auto** (this repository) | The `3d-assets` and `game-vfx` skills and the Blender runtime | |
+| [game-audio-auto](https://github.com/NA-DEGEN-GIRL/game-audio-auto) | The `game-audio` skill, voices and songs, sound editing | Effects, ambience and instrumentals can still be made with `hub-soundgen` alone |
+| [comfy-bridge](https://github.com/NA-DEGEN-GIRL/comfy-bridge) | Sends model generation, rigging, part splitting and human motion to your GPU server and collects the results | These four cannot run as local AI jobs. Parts made by code, imports, Blender editing and “with Tripo” still work |
+| [ai-account-hub](https://github.com/NA-DEGEN-GIRL/ai-account-hub) | The four ★ skills and the connection to several AI accounts | Use the session's own image, video and sound tools, or supply the material |
+
+The `comfy-bridge` repository contains only the program that sends jobs. **You need to provide a compatible Comfy3D gateway and the AI models yourself**; a stock ComfyUI does not connect as it is. The requirements are in the [comfy-bridge guide](https://github.com/NA-DEGEN-GIRL/comfy-bridge#readme).
 
 ### 3D models: `3d-assets`
 
@@ -208,7 +240,7 @@ The same skill uses different tools depending on the model that handles your req
 | `hub-video-understanding` | own tool | own tool | **Hub** → GPT |
 | `hub-videogen` | **Hub** → Muse, otherwise Grok | **Hub** → Muse, otherwise Grok | **Hub** → Muse, otherwise Grok |
 
-Checked on 2026-12-29 against the skill documents of Hub 0.17.0. The Hub skills own these choices, so they can change with the Hub version.
+Checked on 2026-12-29 against the skill documents of Hub 0.18.1. The Hub skills own these choices, so they can change with the Hub version.
 
 ## Documentation
 

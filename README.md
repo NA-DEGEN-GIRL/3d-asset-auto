@@ -10,13 +10,13 @@ LLM에게 3D 소품의 생성·수정·검토를 요청할 수 있는 로컬 도
 
 LLM은 제공된 이미지를 쓰거나 `hub-imagegen` 스킬로 참조를 준비합니다. 런타임 자체에는 텍스트→이미지 서비스가 없습니다. **Godot 검사는 대상 프로젝트에 필요할 때, 웹 뷰어는 사용자가 인터랙티브 미리보기나 웹 검증을 요청할 때만** 사용합니다. LLM의 기본 모델 검토에는 브라우저가 필요하지 않습니다.
 
-**로컬 AI 추론은 `comfy-bridge`가 맡습니다.** 모델 생성, 리깅 초안, 부품 분리, 사람 동작 초안을 내 Comfy3D 서버에 보내 자동으로 처리합니다. 예외는 요청할 때만 쓰는 머리카락 도구 하나입니다. 보고 판단하고 고치는 일은 LLM이 이 스킬과 Blender로 합니다. Tripo로 만든 모델도 로컬에서 고치며, 그때 유료 작업을 새로 만들지 않습니다.
+**로컬 AI 추론은 [`comfy-bridge`](https://github.com/NA-DEGEN-GIRL/comfy-bridge)가 맡습니다.** 모델 생성, 리깅 초안, 부품 분리, 사람 동작 초안을 내 Comfy3D 서버에 보내 자동으로 처리합니다. 예외는 요청할 때만 쓰는 머리카락 도구 하나입니다. 보고 판단하고 고치는 일은 LLM이 이 스킬과 Blender로 합니다. Tripo로 만든 모델도 로컬에서 고치며, 그때 유료 작업을 새로 만들지 않습니다.
 
 **사람 동작은 목표만 정하고 방법은 LLM이 고릅니다.** 영상에서 가져오기(GEM-X), 문장으로 만들기(Kimodo), 영상을 보고 직접 만들기를 자유롭게 고르고 섞습니다. “GEM-X로”처럼 방법을 말하면 그대로 따릅니다. 자동으로 나온 동작은 초안이며, 캐릭터에 맞는지 보고 고쳐서 완성합니다. [사람 동작 만들기](docs/MOTION.md)
 
 ## 흐름과 기본값
 
-요청 하나에 세 스킬을 함께 쓸 수 있습니다. 어떤 스킬을 쓸지는 LLM이 요청을 보고 고릅니다. **★은 AI Account Hub가 제공하는 스킬**입니다.
+요청 하나에 세 스킬을 함께 쓸 수 있습니다. 어떤 스킬을 쓸지는 LLM이 요청을 보고 고릅니다. **★은 [AI Account Hub](https://github.com/NA-DEGEN-GIRL/ai-account-hub)가 제공하는 스킬**입니다.
 
 ```text
 요청
@@ -29,17 +29,49 @@ LLM은 제공된 이미지를 쓰거나 `hub-imagegen` 스킬로 참조를 준�
  │   ├ 입체 물체가 필요 ─────── 3d-assets에 맡기고 GLB를 돌려받음
  │   └ 소리도 요청함 ────────── ★ hub-soundgen / 목소리와 편집은 game-audio
  └─ 소리, 음악, 목소리 ──────── game-audio → WAV
-
-   함께 쓰는 Hub 스킬
-   ├ 이미지 만들기, 수정 ────── ★ hub-imagegen
-   ├ 참고 영상 만들기 ───────── ★ hub-videogen
-   ├ 영상 분석 ──────────────── ★ hub-video-understanding
-   └ 효과음, 환경음, 연주곡 ─── ★ hub-soundgen
 ```
 
-스킬별 흐름: [3D 모델](#3d-모델-3d-assets) · [게임 효과](#게임-효과-game-vfx) · [소리](#소리-game-audio) · [Hub 스킬이 쓰는 도구](#hub-스킬이-쓰는-도구)
+바로 가기: [저장소와 연결 관계](#저장소와-연결-관계) · [3D 모델](#3d-모델-3d-assets) · [게임 효과](#게임-효과-game-vfx) · [소리](#소리-game-audio) · [Hub 스킬이 쓰는 도구](#hub-스킬이-쓰는-도구)
 
 아래 그림에서 따옴표 안의 말을 하면 그 길로 갑니다. 아무 말이 없으면 “기본”으로 표시한 길로 갑니다.
+
+### 저장소와 연결 관계
+
+```text
+[LLM 세션] Claude, GPT, Gemini. 스킬을 읽고 판단하며, 결과 파일을 다음 도구로 넘김
+ │
+ │  무엇을 어떻게 만들지 정하는 스킬
+ ├─ 3d-assets, game-vfx ─────────── 3d-asset-auto (이 저장소)
+ ├─ game-audio ──────────────────── game-audio-auto
+ │
+ │  스킬이 일을 맡기는 곳
+ ├─ comfy-bridge ────────────────── 내 GPU 서버의 AI 모델. 3d-assets가 씀
+ │   └ SSH 또는 같은 PC ─────────── Comfy3D 게이트웨이 → ComfyUI
+ │       ├ 모델 생성 ────────────── TRELLIS.2, Pixal3D
+ │       ├ 리깅 ─────────────────── SkinTokens
+ │       ├ 부품 나누기 ──────────── GeoSAM2, 형태 분리
+ │       └ 사람 동작 ────────────── GEM-X, Kimodo, 동작 잇기
+ │
+ ├─ AI Account Hub ──────────────── 내 계정의 외부 AI 서비스. 세 스킬이 함께 씀
+ │   ├ ★ hub-imagegen ───────────── 이미지 만들기, 수정: OpenAI, Gemini
+ │   ├ ★ hub-videogen ───────────── 참고 영상 만들기: Muse, Grok
+ │   ├ ★ hub-video-understanding ── 영상 분석: GPT
+ │   └ ★ hub-soundgen ───────────── 효과음, 환경음, 연주곡: OpenAI Sound
+ │
+ ├─ API 직접 호출 ───────────────── game-audio: Gemini TTS, ElevenLabs / 3d-assets: "Tripo로"
+ └─ 이 PC에서 실행 ──────────────── Blender, 게임 엔진과 웹 미리보기, 소리 편집, 머리카락 도구
+```
+
+**`comfy-bridge`와 Hub는 서로 연결되지 않습니다.** 둘 사이는 LLM이 결과를 확인하고 파일로 잇습니다. 예를 들어 `hub-imagegen`으로 만든 그림을 `comfy-bridge`에 넣어 모델을 만들고, `hub-videogen`으로 만든 영상을 GEM-X에 넣어 동작을 뽑습니다. 세션에 맞는 자체 도구가 있으면 ★ 스킬은 Hub 대신 [그 도구를 먼저 씁니다](#hub-스킬이-쓰는-도구).
+
+| 저장소 | 맡은 일 | 없으면 |
+| --- | --- | --- |
+| **3d-asset-auto** (이 저장소) | `3d-assets`, `game-vfx` 스킬과 Blender 실행 도구 | |
+| [game-audio-auto](https://github.com/NA-DEGEN-GIRL/game-audio-auto) | `game-audio` 스킬, 목소리와 노래 생성, 소리 편집 | 효과음·환경음·연주곡은 `hub-soundgen`만으로 만들 수 있음 |
+| [comfy-bridge](https://github.com/NA-DEGEN-GIRL/comfy-bridge) | 모델 생성, 리깅, 부품 나누기, 사람 동작을 내 GPU 서버에 맡기고 결과를 받음 | 이 네 가지를 로컬 AI로 할 수 없음. 코드로 만들기, 가져오기, Blender 편집, “Tripo로”는 가능 |
+| [ai-account-hub](https://github.com/NA-DEGEN-GIRL/ai-account-hub) | ★ 스킬 네 개와 여러 AI 계정 연결 | 세션의 자체 이미지·영상·소리 도구를 쓰거나 자료를 직접 제공 |
+
+`comfy-bridge` 저장소에는 작업을 보내는 프로그램만 있습니다. **호환되는 Comfy3D 게이트웨이와 AI 모델은 따로 준비해야 하며**, 일반 ComfyUI에는 바로 연결되지 않습니다. 필요한 조건은 [comfy-bridge 안내](https://github.com/NA-DEGEN-GIRL/comfy-bridge#readme)에 있습니다.
 
 ### 3D 모델: `3d-assets`
 
@@ -208,7 +240,7 @@ LLM은 제공된 이미지를 쓰거나 `hub-imagegen` 스킬로 참조를 준�
 | `hub-video-understanding` | 자체 도구 | 자체 도구 | **Hub** → GPT |
 | `hub-videogen` | **Hub** → Muse, 안 되면 Grok | **Hub** → Muse, 안 되면 Grok | **Hub** → Muse, 안 되면 Grok |
 
-2026-12-29에 Hub 0.17.0의 스킬 문서로 확인한 내용입니다. 선택 규칙은 Hub 스킬이 정하므로 Hub 버전에 따라 바뀔 수 있습니다.
+2026-12-29에 Hub 0.18.1의 스킬 문서로 확인한 내용입니다. 선택 규칙은 Hub 스킬이 정하므로 Hub 버전에 따라 바뀔 수 있습니다.
 
 ## 문서
 
