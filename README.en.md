@@ -28,7 +28,7 @@ Request
  ├─ effects: magic, impacts, fire ─── game-vfx   → effect in the game engine / web preview
  │   ├ needs a solid object ───────── handed to 3d-assets, which returns a GLB
  │   └ sound requested too ────────── ★ hub-soundgen / voices and editing: game-audio
- └─ sound, music, voices ──────────── game-audio → WAV
+ └─ sound, music, voices ──────────── game-audio → WAV + OGG
 ```
 
 Go to: [repositories and how they connect](#repositories-and-how-they-connect) · [3D models](#3d-models-3d-assets) · [game effects](#game-effects-game-vfx) · [sound](#sound-game-audio) · [tools behind the Hub skills](#tools-behind-the-hub-skills)
@@ -226,7 +226,7 @@ Request
 [Review] measurements + listening where the session can hear
  │
  ├─ sounds wrong ──────────────────── fixed by editing ↩, or made again within the request
- └─ accepted ──────────────────────── WAV and playback information
+ └─ accepted ──────────────────────── WAV (master, for editing) + OGG (small copy for web and similar builds) and playback information
 ```
 
 ### Tools behind the Hub skills
