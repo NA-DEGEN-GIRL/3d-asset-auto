@@ -1,6 +1,6 @@
 # Direct modelling (only on request)
 
-Build a new model from nothing with a Blender script, compare it with the reference through the same camera, fix the largest differences and repeat. Use this only when the user says to build it directly ("직접 만들어라", "model it by hand"), or rules out generation for a form that no [coded way](code-built.md) fits. A failed or poor generation, a missing gateway or a part that must move does not select it: generated models can be cut, rigged and edited afterwards. Neither does a form that a picture or numbers already hold: that part is [made by code](code-built.md), without rounds and without being asked for.
+Build a new model from scratch, compare it with the reference through the same camera, fix the largest differences and repeat. Use this when the user requests direct modelling ("직접 만들어라", "model it by hand"), or rules out generation for a form that no [coded way](code-built.md) fits. Blender is the default. Only an explicit request to **author** in Three.js selects [Three.js](#author-in-threejs), including "Three.js 코드로 직접 만들어". A Three.js destination or preview does not select it. Never switch to direct modelling because generation failed, the gateway is missing or a part needs to move.
 
 The same loop can also start from a finished model and repair its weak parts: [refine a generated model](#refine-a-generated-model).
 
@@ -34,10 +34,12 @@ One round is one successful build with its comparison pictures. Failed builds do
 
 Each criterion is one of two kinds; `start` prints which.
 
-- **Measured:** `METRIC <= NUMBER` (also `>=`, `<`, `>`, `=`), decided by the tool from the exported GLB. Metrics: `triangles`, `open_edges`, `materials`, `images`, `image_px` (largest side), `width`, `depth`, `height`, `lowest_z` in metres, and `landmark_px` (worst landmark, as the judge read it). `triangles`, `open_edges` and `landmark_px` also take a part or landmark: `open_edges:body = 0`, `landmark_px:nose tip <= 10`. `--triangles 45000` is short for `triangles <= 45000`.
+- **Measured.** Write `METRIC <= NUMBER` (also `>=`, `<`, `>`, `=`). The tool measures `triangles`, `open_edges`, `non_manifold_edges`, `components`, `materials`, `images`, `image_px` (largest side), `width`, `depth`, `height`, `lowest_z` in metres, and `landmark_px` (worst landmark, as the judge read it). The first four also take a mesh name, and `landmark_px` takes a landmark name, e.g. `components:body = 1`, `non_manifold_edges:body = 0`, `landmark_px:nose tip <= 10`. `--triangles 45000` is short for `triangles <= 45000`.
 - **Judged from the pictures:** any other sentence. It must be decidable by looking: "the leaf swings 75 degrees without touching the pillar", "the muzzle is narrower than the cheeks from the front". Not "looks good".
 
 Numbers alone never end a run early, because they say nothing about the likeness; the judge's `enough` or a criterion for the eyes must come with them.
+
+When the brief requires one closed skin, check the named body separately. The tool welds coincident vertices within each imported mesh (tolerance `1e-5` in local coordinates). `components` counts connected vertex sets, `open_edges` counts edges with one face, and `non_manifold_edges` counts all edges with other than two faces, including open ones. Totals sum across meshes. A single connected mesh can still have fused fingers or self-intersections. Inspect those visually. Fur cards and other open surfaces have boundaries by design.
 
 ### The separate judge
 
@@ -51,7 +53,7 @@ Whoever wrote the script tends to pass their own work: in one test the builder c
 
 ## Run it
 
-The tool is in [`scripts/direct/`](../scripts/direct/). It uses the installed Blender under the host's [resource policy](../../../../docs/RESOURCES.en.md), renders on the CPU, needs no extra installation, and runs on the host that has the files. Run it from the runtime root and keep the work folder under `.work/`.
+The tool is in [`scripts/direct/`](../scripts/direct/). Both modes use the installed Blender for CPU renders and measurements of the exported GLB under the host's [resource policy](../../../../docs/RESOURCES.en.md). Run it from the runtime root and keep the work folder under `.work/`. Both script types run with local process privileges. Inspect code before running it.
 
 ```sh
 TOOL=.agents/skills/3d-assets/scripts/direct/direct.py
@@ -72,12 +74,43 @@ uv run --no-sync python $TOOL finish .work/direct/gate r05
    - `landmarks`: `{"nose tip": [238, 306], "left mouth corner": [201, 335]}`, five to ten points that carry the likeness, such as eye corners, nose tip, mouth corners, chin, joints or cap tips. Set the crops first, run `grid` again and read the points from the close-ups.
    - `moving`: `{"object": "gate_leaf", "axis": "Z", "degrees": -75}` when a part turns.
    - Optional `views.json` beside it holds up to six extra pictures: `{"azimuth": 45, "elevation": 20, "target": [0, 0, 1.2], "width": 0.5}` or `{"crop": [x0, y0, x1, y1]}`.
-4. **Write `build.py`**, called as `build.py -- params.json OUT`. It clears the scene, builds everything and writes `OUT/asset.glb` and `OUT/source.blend`. Metres, Z up, front towards -Y, lowest point at Z = 0. Read sizes from `params.json` and refuse impossible values. Printed lines starting with `LOG` come back.
+4. **Write the build script.** For Blender, `build.py -- params.json OUT` clears the scene, builds everything and writes `OUT/asset.glb` and `OUT/source.blend`. Use metres, Z up, front towards -Y, lowest point at Z = 0. For Three.js use [`build.mjs` and its axes](#author-in-threejs). Read sizes from `params.json` and refuse impossible values. Printed lines starting with `LOG` come back.
 5. **Form first.** The first two rounds (one in a run of three or four, none in a shorter one; `shape_rounds` in `direct.json`) are shape rounds: build every part, but no textures and no fur, and look at grey renders. They cannot end a run. Go on to surfaces earlier by lowering `shape_rounds` when the form is already right.
 6. **Run a round, have it judged, and look yourself.** `round` prints what each picture shows. `details.png` puts the reference, the best earlier round, this round and its untextured form side by side, and `around.png` does the same for the sides, so check that an edit helped and that the front did not improve at the cost of the profile. In round 1 also check in `landmarks_1.png` that the green crosses sit where you meant. Hand `review.md` to the judge and record the answer; the next round is refused until then. The note names the largest differences, and `landmarks` tells how far each point is off and in which direction.
-7. **Change one to three things**, the largest differences first: proportions, main forms, details, materials. Move a misplaced landmark by its offset. Note which parameter you changed and what should happen, and take the edit back when it did not. When a round is no gain, continue from the best one: its `build.py` and `params.json` are in its folder.
-8. **Finish** the best round, which need not be the last. `finish` renders it at full quality into `final/` and prints an import spec.
-9. **Register** it with `generate` and that spec so it becomes a reviewed revision. Keep the printed `triangle_budget`; the default could reduce the model. A static import drops parent links, so when several objects move together, animate them first and import with `asset_kind: "animated"`, or deliver `final/asset.glb` and `final/source.blend` as they are. Report it as scripted modelling, not as generation.
+7. **Change one to three things**, the largest differences first: proportions, main forms, details, materials. Move a misplaced landmark by its offset. Note which parameter you changed and what should happen, and take the edit back when it did not. If a round brings no gain, restore the build script and `params.json` from the best round's folder.
+8. **Finish** the best usable round. Check the requested dimensions, budget, named parts, connectivity and movement where relevant before accepting the judge's visual choice. When that choice fails a requirement, prefer a finished round that meets it and explain the trade-off. If none does, name the remaining faults. `finish` renders the chosen round at full quality into `final/` and prints an import spec.
+9. **Register** with `generate` and that spec when suitable. Keep the printed `triangle_budget` to avoid reducing the model. Static import drops parent links. For a working hinge or other required hierarchy, deliver the original `final/asset.glb` and its source, or import an explicitly requested object animation as `asset_kind: "animated"`. Inspect the actual delivery file. Report the modelling tool and checks separately.
+
+## Author in Three.js
+
+Use Node.js 22+ with `zlib.crc32` and the runtime's locked Three.js package. If missing, run `npm --prefix web ci` from the runtime root. No browser, web build or viewer is needed. Use a fresh folder for a different author. Refinement with `--base` uses Blender's toolkit and cannot run under `--author three`.
+
+```sh
+uv run --no-sync python $TOOL start .work/direct/iron --author three --height 2.6 --reference /abs/gate.png --triangles 45000
+```
+
+Use the same `grid`, `camera`, `round`, `judge`, `status` and `finish` commands above. Write one self-contained `build.mjs`. The runner supplies the locked package, reads `params.json` and exports the returned scene to binary GLB. A minimal example of the interface follows.
+
+```js
+export default async function build({ THREE, params, addon }) {
+  const { RoundedBoxGeometry } = await addon('geometries/RoundedBoxGeometry.js')
+  const h = params.height
+  if (!(h > 0.04)) throw new Error('height must exceed both bevels')
+  const scene = new THREE.Scene()
+  const post = new THREE.Mesh(new RoundedBoxGeometry(.3, h, .3, 2, .02),
+    new THREE.MeshStandardMaterial({ color: 0x635952, roughness: .85 }))
+  post.name = 'post'
+  post.position.y = h / 2
+  scene.add(post)
+  return scene
+}
+```
+
+- **Axes.** Model in glTF metres, Y up, front +Z, floor Y = 0. Scale and position a root `Group` under the scene. glTF discards transforms on the scene itself. A point `[x, y, z]` in Three.js becomes `[x, -z, y]` in Blender. Keep `points.json`, the camera, view targets and `moving` in Blender coordinates. A vertical hinge is a named `THREE.Group` with origin on the pin and movers as children, tested with `"axis": "Z"`. Per-part metrics address mesh names. Check the pivot and moved render.
+- **Parameters.** For a resizable model, test a copy with a different height as well as changed counts or spacing. A mistaken `scene.scale.y = height / defaultHeight` passes at the default height because the scale is one. Read the resulting GLB dimensions and test moving parts again. Keep the chosen round intact.
+- **Geometry.** Use visible static triangle meshes with distinct names. Leave lights and cameras out. Trim preallocated buffers to the used triangles, including `MarchingCubes` output. Material arrays need groups covering the whole mesh. Close tube ends where needed. For a continuous body, loft sections or extract a blended field. A group or a concatenation of intersecting parts still has separate skins. Check winding, normals, gaps, ground contact and hidden views. Keep eyes, claws, gear and tufts separate.
+- **Surfaces.** Use `MeshStandardMaterial`, linear vertex colours or UV-mapped `DataTexture` with RGBA `Uint8Array` pixels and `flipY=false`. Set colour maps to `THREE.SRGBColorSpace`. `DataTexture` defaults to nearest filtering. For smooth painted detail set `magFilter` to `THREE.LinearFilter`, `minFilter` to `THREE.LinearMipmapLinearFilter` and `generateMipmaps` to `true`. Use `RepeatWrapping` for tiled UVs. Assign one packed texture to both roughness (G) and metalness (B). For cut-outs, put alpha in the colour map, use `alphaTest` and leave blending off. Bake custom shaders or displacement into these values or geometry. The headless exporter has no DOM or renderer.
+- **Delivery.** Keep the chosen round's `build.mjs`, `params.json`, `three_export.mjs` and `author.json` in `final/` with the GLB. The `.blend` is a convenience import before review lighting. Library import alone does not preserve the JS source. A render in Blender verifies the exported geometry and materials there. Report any untested target renderer separately.
 
 ## Refine a generated model
 
@@ -141,7 +174,7 @@ The builds took about 1.5–2.5 hours each while sharing one computer; the gener
 
 The ranges of the first two overlap, so three runs each show a tendency, not a proof. The new runs were ahead by 0.8 to 1 of 10 points at head, limbs, gear and surface, and by 0.6 in proportions. The separate judge refused 4 of 30 rounds and cost 50-60 minutes for six rounds, waiting for a free judge included, about as much as the building itself. All these runs used every round on purpose; the early finish was not part of the comparison. Compare scores only within one table: each panel uses its own scale.
 
-The same day, the question that ends a run early was chosen on 18 stored models from these tests, each judged by Astra, Opus and Sonnet. A grade from 1 to 10 depended on who gave it: Opus never went above 6 in 38 cases, while Astra gave the gate an 8 from round 2. "Worth another round?" was always yes for Opus; "would a customer send it back?" passed almost everything. Separating faults from differences worked best: the finished gate and goblin passed with all three, generated models with holes or a melted surface with none, and the rest depended on how strict the judge was. The gate would have ended by round 3 of 6 (rounds 1, 3 and 6 were asked). Asked again through the tool, with landmarks and larger side views, Astra ended the run at the same goblin and Opus did not, naming a seam at the elbows. So a strict judge means more rounds, up to the limit. No model has been built from start to early finish with this question yet.
+The same day, the question that ends a run early was chosen on 18 stored models from these tests, each judged by Astra, Opus and Sonnet. A grade from 1 to 10 depended on who gave it: Opus never went above 6 in 38 cases, while Astra gave the gate an 8 from round 2. "Worth another round?" was always yes for Opus; "would a customer send it back?" passed almost everything. Separating faults from differences worked best: the finished gate and goblin passed with all three, generated models with holes or a melted surface with none, and the rest depended on how strict the judge was. The gate would have ended by round 3 of 6 (rounds 1, 3 and 6 were asked). Asked again through the tool, with landmarks and larger side views, Astra ended the run at the same goblin and Opus did not, naming a seam at the elbows. So a strict judge means more rounds, up to the limit. At that point, the early finish had only been tried on stored rounds. The December 31 runs below exercised it from the start.
 
 2026-12-27, sculpting test: the same goblin and fox built with Blender's own sculpt brushes in an open window, 1,200 to 19,500 strokes, exported at the same 60,000 triangles. Four name-blind judges, mean of 50, one run each.
 
@@ -151,3 +184,17 @@ The same day, the question that ends a run early was chosen on 18 stored models 
 | Fox | 41.4 | 24.8 | 37.0 | 23.1 | 29.1 |
 
 All four judges put each model's script above its own sculpture. The sculptures had more muscles, tendons and folds, but nose and expression drifted away from the reference, and sculpted fur looked like clay beside fur made of strands. They took 40-141 minutes and the equivalent of 8-18 US dollars; the scripts had taken 57-141 minutes and 6-9 dollars. So sculpting is not a way of its own here; keep to scripted forms, and to strands or cards for fur.
+
+### Three.js and Blender
+
+2026-12-31. Same gate, fox and goblin references, camera and budgets. Each cell shows **Blender / Three.js**, mean out of 50 from Opus 5.6 and Neon at xhigh. Each judge saw the eight exports per subject in a different, anonymous order. The Blender scores for Opus, Astra and Neon use the December 25 models rendered and scored again here. The other 15 builds used up to six rounds with an independent Astra judge and early finish.
+
+| Subject | Opus 5.6 high | Astra 6.3 high | Neon xhigh | NemoChonk local |
+| --- | ---: | ---: | ---: | ---: |
+| Gate | 40 / 36.5 | 44 / 35.5 | 30 / 32 | 24 / 21.5 |
+| Fox | 38 / 35.5 | 42 / 34.5 | 21.5 / 23 | 14.5 / 10.5 |
+| Goblin | 39.5 / 36.5 | 43.5 / 40 | 28.5 / 29 | 16.5 / 14 |
+
+One run per combination and different versions of the guide limit the comparison. The operator corrected formatting or typos in 13 local-model replies. NemoChonk used max for the gate and fox and high for the goblin after timeouts. Keep Blender as the default and honour an explicit Three.js request.
+
+All 12 Three.js scripts reproduced their GLBs byte for byte on the test host. All 15 new GLBs loaded in Chromium with software WebGL. All four Three.js gates opened about their pins and rebuilt with nine bars. A separate height change caught a scene-scale error in one script. Each Three.js animal or character had some non-manifold edges on the body, even when the picture looked convincing. Check the requested function and topology before choosing a round.

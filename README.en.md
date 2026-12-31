@@ -6,6 +6,8 @@ Local tools for asking an LLM to generate, edit and review 3D assets. The defaul
 
 **For a new model the agent first chooses the way that suits each part.** Forms that the eye judges, such as characters, statues and furniture, are generated with TRELLIS.2, and so is anything in doubt. Parts whose drawing is their look (wings, banners), whose form a picture states (emblems, pixel art) or that numbers settle (modular walls, voxels) are made by code. Say “by code” or “generate it” and that is followed. See [what is made by code](.agents/skills/3d-assets/references/user-guide.en.md#what-is-made-by-code).
 
+**“Build the gate directly” selects Blender. “Build the gate directly in Three.js” selects [Three.js modelling](.agents/skills/3d-assets/references/direct-modelling.md#author-in-threejs).** Three.js authoring supports new static models. “A gate for Three.js” specifies the destination only. “Show it on the web” requests a preview.
+
 **Tripo is a paid alternative only when the user explicitly selects Tripo/Tripo3D.** A configured key, missing GPU or failed local inference does not select it automatically. A failed generation is not replaced with Blender primitives that resemble the reference either. Supplied meshes and existing revisions can be edited without generating a new mesh.
 
 The agent uses a supplied image or prepares one with the `hub-imagegen` skill. This runtime does not include a text-to-image service. **Godot checks are for relevant destination projects; an interactive viewer or browser check requires a user request.** The default review uses local renders without a browser.
@@ -59,7 +61,7 @@ In the charts below, saying the words in quotes takes that path. Otherwise the p
  │   └ ★ hub-soundgen ───────────── effects, ambience, instrumentals: OpenAI Sound
  │
  ├─ direct API calls ────────────── game-audio: ElevenLabs, Gemini TTS / 3d-assets: "with Tripo"
- └─ on this machine ─────────────── Blender, game engine and web preview, sound editing, hair tool
+ └─ on this machine ─────────────── Blender, Three.js modelling, game engine and web preview, sound editing, hair tool
 ```
 
 **`comfy-bridge` and the Hub are not connected to each other.** The agent checks each result and carries the file across: an image from `hub-imagegen` goes into `comfy-bridge` to become a model, and a clip from `hub-videogen` goes into GEM-X to become motion. When the session has a matching tool of its own, a ★ skill [uses that first](#tools-behind-the-hub-skills) instead of the Hub.
@@ -95,7 +97,12 @@ Request
  │
  │  Ways taken only when you say so
  ├─ "with Tripo" ─────────────────── Tripo API: generation (paid, default H3.5 / "with H3.1")
- ├─ "build it directly" ──────────── agent models in Blender (default: up to 6 compared rounds)
+ ├─ Direct modelling
+ │   ├ "build it directly" ───────── Blender (build.py)
+ │   ├ "model it with Three.js" ──── Three.js in Node.js (build.mjs)
+ │   └ Both ──────────────────────── export GLB → measure and render from matching views in Blender → review
+ │       ├ revise ────────────────── rebuild with the same tool (up to 6 rounds by default)
+ │       └ finish ────────────────── deliver the selected GLB and source. Import below if needed
  │
  └─ existing file ────────────────── import
  │
@@ -145,7 +152,7 @@ Request
 | New model | TRELLIS.2, about 30,000 triangles, 1024 texture (2048 with several views). The agent raises it to 2048 for faces and small patterns | “with Pixal3D”, “10,000 triangles”, “maximum quality” |
 | New model, Tripo | H3.5 with texture and PBR, at most 40,000 triangles. **Estimated 40 credits** | “with H3.1” (estimated 30 credits) |
 | Fixing a generated model | Only what fails the requested use, in one small repair. Face, proportions and textures stay, and flaws are reported | “as generated”, “fix whatever is wrong”, “refine it” |
-| Direct modelling | At most 6 rounds, ending earlier when no visible fault is left | “only 3 rounds”, “until it meets the criteria” |
+| Direct modelling | Blender, at most 6 rounds, ending earlier when no visible fault is left | “build it in Three.js”, “run all 3 rounds”, “until it meets the criteria” |
 | Existing file | Limit of 40,000 triangles. Above it a plain model is reduced; a rigged or animated one is left alone and the import stops with a message | “keep the source density”, “up to 100,000 triangles” |
 | Rigging | SkinTokens draft | “rig it with Tripo” (biped by default, quadrupeds and others possible, estimated 25 credits) |
 | Splitting into parts | GeoSAM2 when named parts are needed, a split by shape when separate pieces are enough | “split it with Tripo” (estimated 40 credits) |
@@ -280,7 +287,7 @@ To delegate installation, provide the repository URL and ask:
 | Default image-to-3D | TRELLIS.2 (default) or Pixal3D from one reference image or 2–4 directions including the front, submitted through comfy-bridge to your own Comfy3D gateway |
 | Explicit Tripo generation | One image or 2–4 named views including the front; paid standard PBR generation |
 | Parts made by code | Chosen by the agent per part, or on “by code”. Moving surfaces that carry a drawing, solids from a picture's outline, pixels or heights, and geometry computed from sizes and rules. Can also turn a generated model into voxel or faceted style; [method and examples](.agents/skills/3d-assets/references/code-built.md) |
-| Direct modelling (explicit) | Build from nothing with a Blender script and correct it against the reference through the same camera. At most 6 rounds by default, a chosen number, or unlimited until a separate judge finds the criteria met. The same loop can refine weak parts of a generated model; [method and comparison](.agents/skills/3d-assets/references/direct-modelling.md) |
+| Direct modelling (on request) | Build a new model with Blender or explicitly request Three.js. Refining an existing model uses Blender. Compare each round’s GLB through the same camera and keep the chosen script and `params.json` with the model. [Round limits and authoring](.agents/skills/3d-assets/references/direct-modelling.md) |
 | Import | GLB/Blend; `character` preserves rigs/clips, `animated` preserves unrigged object/morph clips |
 | Static edits | Named-object rename, size, position, material, normals and small-gap welding |
 | Rig drafts | SkinTokens skeleton/weights through comfy-bridge; models of several objects keep their separation and names |
@@ -346,6 +353,8 @@ For VFX, connect the separate `game-vfx` skill and follow [design and execution]
 
 ## Recorded validation
 
+On **2026-12-31**, all 12 Three.js scripts for the gate, fox and goblin reproduced byte-identical GLBs on the test host. All four gates rotated about their hinges and rebuilt with a different bar count. Every fox and goblin had non-manifold edges on the body. See the [Blender and Three.js comparison](.agents/skills/3d-assets/references/direct-modelling.md#threejs-and-blender).
+
 On **2026-12-27**, after rigging, segmentation and human motion moved to comfy-bridge 1.13.0, the paths were run with one goblin model: rigging a 36-object version, splitting by points and by shape, and applying motion from a video (GEM-X) and from text (Kimodo). The motion needed one correction of posture and ground contact, and one foot still hovers slightly. See the [rigging and segmentation record](docs/CHARACTERS.en.md#review-and-recorded-validation) and the [motion record](docs/MOTION.en.md#what-was-checked).
 
 The results below predate that, from the v0.1 implementation as of **2026-09-15**, when this repository ran the models itself. These are development records, not mandatory steps for every asset:
@@ -372,7 +381,7 @@ Core pins are in [bootstrap.py](scripts/bootstrap.py). Installed hashes/provenan
 - [Tripo](https://developers.tripo3d.ai/en/docs): explicitly selected paid cloud generation.
 - [SkinTokens](https://github.com/VAST-AI-Research/SkinTokens), [GeoSAM2](https://github.com/VAST-AI-Research/GeoSAM2): rigging and segmentation (comfy-bridge).
 - [GEM-X](https://github.com/NVlabs/GEM-X), [Kimodo](https://github.com/nv-tlabs/kimodo): human motion from video or text (comfy-bridge).
-- [Godot](https://godotengine.org/), [Three.js](https://threejs.org/): optional integration checks.
+- [Godot](https://godotengine.org/) provides optional engine checks. [Three.js](https://threejs.org/) supports direct modelling and web previews on request.
 
 Tools, model weights and components such as DINOv3/BiRefNet have their own terms. This repository does not redistribute binaries or model weights.
 

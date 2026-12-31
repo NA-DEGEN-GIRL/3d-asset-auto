@@ -1,6 +1,6 @@
 ---
 name: 3d-assets
-description: Make 3D models and deliver reviewed GLB files. Decides first how each part is best made: generated locally with TRELLIS.2 or Pixal3D, painted artwork on a shaped surface (wings, banners, leaves), a picture turned into a solid (emblems, pixel-art items, terrain), or geometry computed from sizes and rules (voxel style, pieces that must fit). Also edits, rigs, animates and combines clips in Blender, takes human motion from a video or text, splits semantic parts, and explains its own usage and model choices. Only on explicit request: modelling by hand in compared rounds, hair strands in the wind, and paid Tripo (generation, rigging, segmentation, texturing). Engines and viewers are optional.
+description: Make 3D models and deliver reviewed GLB files. Choose per part between local TRELLIS.2 or Pixal3D generation, artwork on a shaped surface, a picture turned into a solid, and geometry computed from sizes or rules. Also edit, rig, animate and combine clips in Blender, take human motion from video or text, split semantic parts, and explain usage and model choices. On request, model directly in compared rounds (Blender by default, Three.js when explicitly named for modelling), add hair strands in the wind, or use paid Tripo for generation, rigging, segmentation and texturing. Viewers are optional.
 ---
 
 # 3D assets
@@ -37,13 +37,14 @@ Choose before preparing a picture, because each way needs a different one. Ask w
 | Numbers: pieces that must fit, a grid, variants from parameters, a blocky or flat-faceted style | **Rule**: geometry computed by a script | voxel chests, modular walls, stairs, fences, gears, cut gems, stylised trees |
 
 - **Choose yourself.** Say the way and the reason in one line and start; do not ask for permission.
-- **A way the user names is binding,** even for a form that it suits badly. Use it, and if the result falls short, show it and say what else could work. "By code" ("코드로") means one of the last three, also together with "directly". "Build it directly" ("직접 만들어라") means [direct modelling](references/direct-modelling.md) in compared rounds. Only the user can choose that one, and Tripo. "No generation" leaves the coded ways, or direct modelling where none of them fits.
+- **A way the user names is binding.** If the result falls short, show it and say what else could work. "Build it directly" ("직접 만들어라") means [direct modelling](references/direct-modelling.md) in compared rounds, using Blender by default. "By code" ("코드로") selects the last three ways even with "directly". "No generation" leaves those ways, or direct modelling where none fits. Tripo always needs an explicit request.
+- **Explicit Three.js authoring** ("Three.js로 직접 모델링해", "build it with Three.js code") takes precedence over the general code rule. Use [the same rounds with `--author three`](references/direct-modelling.md#author-in-threejs) for new models. "For Three.js", web previews and viewer checks only name a destination or a check. They leave the modelling choice unchanged. Never switch authoring tools to work around a failure.
 - **In doubt, generate.** That something could be put together from boxes and cylinders, or has a stated height, is no reason for code. An ordinary chair, sword, barrel or robot is generated.
 - **Voxel or faceted style of a free form** takes both: generate the creature, then a script turns it into cubes or flat faces. "Low-poly" alone only means fewer triangles: generate it with `detail: "low"`.
 - **Choose per part, but split only where another way is better.** A knight is generated in one piece; a cape that shows a given crest and sways is artwork. Set scale, origin and attachment points first. The script that joins the parts takes the finished ones as inputs.
 - **Thin is not always artwork.** A shield with a grip or a mask on a face has a back and a thickness that count.
 - **Code is no way out.** A failed, slow or weak generation, a missing gateway, less effort or a part that must move are no reasons for it: report the obstacle, or improve a weak model as far as [the next section](#how-far-to-change-a-generated-model) allows. When about three corrections leave a part that you chose to code looking wrong, generate it and say so.
-- The result is a GLB with its Blender source. Ask about the engine only when the request needs what a GLB cannot carry, such as trails, sparks or a reaction to the game.
+- Deliver the GLB with its editable source. For Three.js keep the JavaScript and parameters alongside the GLB. Ask about the engine only when the request needs what a GLB cannot carry, such as trails, sparks or a reaction to the game.
 
 The last three ways run through `blender-build`, which keeps the script, its inputs and your reason with the asset. Read [parts made by code](references/code-built.md) before using one.
 

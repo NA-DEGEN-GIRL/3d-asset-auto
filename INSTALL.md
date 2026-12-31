@@ -10,10 +10,11 @@ Install one shared runtime checkout, then point the agent skill or an optional M
 | Hair strands, on demand | Isolated AnyHair environment (Windows or Linux x64) | Strands and wind video from an existing hair mesh; [setup and limits](.agents/skills/3d-assets/references/hair.md) |
 | Explicit Tripo-only | Python environment, Blender, Tripo API credentials and credits | Paid cloud generation → local Blender processing; no `comfy-bridge` needed |
 | Godot adapter | Godot binary | Import checks when relevant to the destination project |
+| Direct modelling in Three.js, on request | Blender, Node.js 22+ with `zlib.crc32` and `npm --prefix web ci` | [Author a new model in JavaScript](.agents/skills/3d-assets/references/direct-modelling.md#author-in-threejs) and compare the GLB in Blender without building the viewer |
 | Interactive viewer | Node.js/npm and web bundle | A user-requested interactive preview or browser check |
 | MCP addition | Python `mcp` extra and client configuration | The same runtime operations through stdio tools |
 
-Default requirements: Windows/Linux x64, Git and uv. The commands below select Python 3.13 through uv; the package declares 3.11+, but 3.13 is the exercised setup. Inference GPUs and models belong to the gateway, not to this machine. Node.js/npm (Node.js 22 in CI) is needed only for the optional viewer. Godot is not a core dependency.
+Default requirements: Windows/Linux x64, Git and uv. The commands below select Python 3.13 through uv; the package declares 3.11+, but 3.13 is the exercised setup. Inference GPUs and models belong to the gateway, not to this machine. Node.js/npm is optional for the core. The viewer and explicit Three.js modelling share the dependencies in `web/package-lock.json`. Godot is not a core dependency.
 
 Keep disk space for the portable Blender, Python/npm dependencies and saved revisions. Installed tools and local assets are not in Git. A fresh clone starts with an empty library.
 
@@ -83,6 +84,17 @@ Read [docs/TRIPO.en.md](docs/TRIPO.en.md) for supported PNG/JPEG inputs, single-
 An explicit request to generate with Tripo covers one standard generation per requested asset. The optional `tripo.max_credits` defaults to 100; standard generation is estimated at 40 credits. Do not pause for a separate credit confirmation within that scope. Honor a smaller user limit and keep unrequested paid retries, upgrades and variants outside the default scope.
 
 The same Tripo-only installation supports explicitly selected Tripo rigging, preset animation and semantic segmentation of completed revisions, including TRELLIS/import assets. Read [docs/TRIPO.en.md](docs/TRIPO.en.md#rigging-animation-and-segmentation) for paid processing and [docs/CHARACTERS.en.md](docs/CHARACTERS.en.md) for shared review/import rules. This cloud option does not use `comfy-bridge`.
+
+## Optional direct modelling in Three.js
+
+For a new static model explicitly requested in Three.js, install Node.js 22+ with `zlib.crc32` and keep Blender available for review. From the runtime root, install the locked dependencies and initialise a fresh work folder.
+
+```sh
+npm --prefix web ci
+uv run --no-sync python .agents/skills/3d-assets/scripts/direct/direct.py start .work/direct/gate-js --author three --height 2.6 --rounds 3 --criterion "The gate has two distinct hinges"
+```
+
+`start` prepares the run. Follow [Author in Three.js](.agents/skills/3d-assets/references/direct-modelling.md#author-in-threejs) to write `build.mjs` and `params.json`, then run and review each round. This workflow needs no browser or viewer build. Omit `--author three` to model in Blender.
 
 ## Optional project checks and viewer
 

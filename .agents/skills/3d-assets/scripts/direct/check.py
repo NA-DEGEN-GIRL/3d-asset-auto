@@ -33,6 +33,27 @@ bpy.context.view_layer.update()
 meshes = [o for o in scene.objects if o.type == "MESH"]
 if not meshes:
     raise SystemExit("asset.glb contains no mesh")
+if (out / "author.json").is_file() and not (out / "source.blend").exists():
+    # Keep a convenience import of the untouched Three.js GLB, before review lights or clay overrides.
+    bpy.ops.wm.save_as_mainfile(filepath=str(out / "source.blend"))
+
+
+def components(bm):
+    """Count connected vertex sets inside one mesh, after welding export seams."""
+    remaining = set(bm.verts)
+    count = 0
+    while remaining:
+        count += 1
+        stack = [remaining.pop()]
+        while stack:
+            vertex = stack.pop()
+            for edge in vertex.link_edges:
+                other = edge.other_vert(vertex)
+                if other in remaining:
+                    remaining.remove(other)
+                    stack.append(other)
+    return count
+
 
 # Numbers first: they come from the exported file, not from the scene that built it.
 corners = [o.matrix_world @ v.co for o in meshes for v in o.data.vertices]
@@ -40,6 +61,7 @@ low = Vector([min(p[i] for p in corners) for i in range(3)])
 high = Vector([max(p[i] for p in corners) for i in range(3)])
 report = {"size_m": [round(v, 4) for v in high - low], "lowest_z": round(low.z, 4),
           "centre_xy": [round((low[i] + high[i]) / 2, 4) for i in (0, 1)], "triangles": 0, "open_edges": 0,
+          "components": 0, "non_manifold_edges": 0,
           "materials": len({s.material.name for o in meshes for s in o.material_slots if s.material}),
           "images": [[i.name, *i.size] for i in bpy.data.images if i.size[0]], "without_uv": [], "parts": {}}
 for obj in meshes:
@@ -47,11 +69,12 @@ for obj in meshes:
     bm.from_mesh(obj.data)
     triangles = sum(len(f.verts) - 2 for f in bm.faces)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)  # The export splits vertices along UV seams.
-    holes = sum(e.is_boundary for e in bm.edges)
+    part = {"triangles": triangles, "open_edges": sum(e.is_boundary for e in bm.edges),
+            "non_manifold_edges": sum(not e.is_manifold for e in bm.edges), "components": components(bm)}
     bm.free()
-    report["triangles"] += triangles
-    report["open_edges"] += holes
-    report["parts"][obj.name] = {"triangles": triangles, "open_edges": holes}
+    report["parts"][obj.name] = part
+    for metric, total in part.items():
+        report[metric] += total
     if not obj.data.uv_layers:
         report["without_uv"].append(obj.name)
 report["shape"], report["view"] = shape, {"camera": cfg["camera"], "crops": cfg["crops"]}
@@ -143,7 +166,8 @@ def grey():
     for material in bpy.data.materials:
         for node in material.node_tree.nodes if material.use_nodes else ():
             if node.type == "BSDF_PRINCIPLED":
-                for key, new in (("Base Color", (.5, .5, .5, 1)), ("Normal", None), ("Metallic", 0), ("Roughness", .7)):
+                for key, new in (("Base Color", (.5, .5, .5, 1)), ("Normal", None), ("Metallic", 0),
+                                 ("Roughness", .7), ("Emission Strength", 0)):
                     for link in list(node.inputs[key].links):
                         material.node_tree.links.remove(link)
                     if new is not None:

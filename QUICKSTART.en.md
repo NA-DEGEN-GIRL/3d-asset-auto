@@ -8,6 +8,8 @@ The default workflow is **reference image → TRELLIS.2 through comfy-bridge →
 
 For paid Tripo, explicitly request “Use Tripo3D” and follow the [Tripo guide](docs/TRIPO.en.md). One standard generation per requested asset is covered without repeated credit approval; `max_credits` is optional. A configured API key does not change the default TRELLIS workflow.
 
+For direct modelling, ask “Build the gate directly” to use Blender. For “Build the gate directly in Three.js and deliver the GLB and source”, use the [Three.js setup](INSTALL.md#optional-direct-modelling-in-threejs) and [direct modelling workflow](.agents/skills/3d-assets/references/direct-modelling.md#author-in-threejs) in place of the generation steps below.
+
 ## 1. Prepare a reference image
 
 Use a supplied image or have the agent prepare one with the `hub-imagegen` skill. The runtime's `prompt` field does not generate an image. If neither an image nor a suitable tool is available, report the missing reference.

@@ -12,6 +12,7 @@ Human guides are available in [English](README.en.md) and [한국어](README.md)
 - [Asset skill](.agents/skills/3d-assets/SKILL.md): Workflow for creating and reviewing assets.
 - [Asset user guide](.agents/skills/3d-assets/references/user-guide.en.md): `$3d-assets help` / `설명서`; model roles, defaults, explicit options and request examples without starting production. Korean version linked within.
 - [Parts made by code](.agents/skills/3d-assets/references/code-built.md): `blender-build` for artwork on a surface (wings, banners), solids from a picture (emblems, pixel art, height maps) and rules (modular walls, voxels, gems); shape tools, example scripts, turning a generated model into voxel or faceted style, checks for each way.
+- [Direct modelling](.agents/skills/3d-assets/references/direct-modelling.md) defaults to Blender. Use `direct.py start --author three` for new static models only when the user explicitly requests Three.js authoring. Both paths compare exported GLBs in Blender. Web previews are separate.
 - [Request fields](.agents/skills/3d-assets/references/specs.md): Generation and edit specifications.
 - [Runtime reference](.agents/skills/3d-assets/references/runtime.md): CLI commands and artifact layout.
 - [Tripo option](docs/TRIPO.en.md): Explicit provider choice, private key setup, PNG/JPEG and multiview inputs, automatic standard generation with optional credit limit, and known-task recovery.

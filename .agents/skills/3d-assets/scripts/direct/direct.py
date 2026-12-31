@@ -3,7 +3,7 @@
 Run with the shared runtime's Python (it imports asset_auto):
     direct.py start DIR --height METRES [--reference IMAGE] [--rounds 6|N|unlimited] [--criterion TEXT ...]
                     [--all-rounds] [--triangles N] [--hours H] [--shape-rounds N]
-                    [--base GLB]    (refine that model)
+                    [--author blender|three] [--base GLB]    (refine in Blender)
     direct.py grid DIR                    (the reference under a pixel grid, to read coordinates from)
     direct.py camera DIR POINTS.json
     direct.py round DIR
@@ -35,11 +35,13 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_ROUNDS = 6
 STALL = 3  # Rounds in a row without a visible gain before the advice changes.
 STOP = 6  # The same, before an unlimited run ends.
-SECONDS = 1800  # Per Blender run; a script that needs longer is too slow to iterate on.
-INPUTS = ("build.py", "params.json", "views.json")
-KIT = "direct_kit.py"  # Copied beside every build.
+SECONDS = 1800  # Per process.
+SCRIPTS = {"blender": "build.py", "three": "build.mjs"}
+EXPORTER = "three_export.mjs"
+INPUTS = ("params.json", "views.json")
+KIT = "direct_kit.py"  # Copied beside Blender builds.
 SIZES = ("width", "depth", "height")  # Along X, Y and Z.
-NAMED = ("triangles", "open_edges", "landmark_px")  # Also per part or per landmark: open_edges:body
+NAMED = ("triangles", "open_edges", "non_manifold_edges", "components", "landmark_px")
 METRICS = (*NAMED, *SIZES, "lowest_z", "materials", "images", "image_px")
 MEASURED = re.compile(r"\s*(\w+)\s*(?::\s*([^<>=]+?))?\s*(<=|>=|<|>|=)\s*(-?[\d,]*\.?\d+)\s*")
 COMPARE = {"<=": operator.le, ">=": operator.ge, "<": operator.lt, ">": operator.gt, "=": operator.eq}
@@ -90,7 +92,7 @@ def value(report, metric, name):
         return len(report["images"])
     if metric == "image_px":
         return max((max(image[1:]) for image in report["images"]), default=0)
-    return report[metric]
+    return report.get(metric)  # Older checks lack some topology measurements.
 
 
 def offset(mark):
@@ -124,6 +126,11 @@ def meets(text, report):
 
 
 def checked(data):
+    author = data.setdefault("author", "blender")  # Runs started before the Three.js option.
+    if not isinstance(author, str) or author not in SCRIPTS:
+        raise SystemExit("direct.json author must be blender or three.")
+    if author == "three" and data["base"]:
+        raise SystemExit("--base refinement needs Blender. Three.js authors new models only.")
     try:
         data["rounds"] = rounds_option(data["rounds"])
     except argparse.ArgumentTypeError as error:
@@ -147,7 +154,13 @@ def config(folder):
     path = folder / "direct.json"
     if not path.is_file():
         raise SystemExit(f"No direct.json in {folder}; run direct.py start first.")
-    return checked(read(path))
+    data = checked(read(path))
+    previous = folders(folder, "r")
+    if previous:
+        author = "three" if (previous[0] / "build.mjs").is_file() else "blender"
+        if author != data["author"]:
+            raise SystemExit(f"These rounds use {author}. Start a new folder to change author.")
+    return data
 
 
 def image_size(path):
@@ -166,6 +179,33 @@ def image_size(path):
     raise SystemExit("The reference must be a PNG or JPEG file.")
 
 
+def three_tools(root):
+    """Check only the optional authoring environment. No viewer build or automatic install."""
+    node = shutil.which("node")
+    probe = "parseInt(process.versions.node) >= 22 && typeof require('node:zlib').crc32 === 'function'"
+    try:
+        ready = node and subprocess.check_output([node, "-p", probe], text=True, timeout=15).strip() == "true"
+    except (OSError, subprocess.SubprocessError) as error:
+        raise SystemExit(f"Cannot check Node.js for Three.js authoring: {error}") from error
+    if not ready:
+        raise SystemExit("Three.js authoring needs Node.js 22 or newer with zlib.crc32 on PATH.")
+    web = root / "web"
+    package = web / "node_modules/three"
+    lock = web / "package-lock.json"
+    try:
+        version = read(lock)["packages"]["node_modules/three"]["version"]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise SystemExit(f"Cannot read the locked Three.js version. Check {lock}.") from error
+    try:
+        installed = read(package / "package.json")["version"]
+    except (OSError, ValueError, KeyError, TypeError):
+        installed = None
+    required = ("build/three.module.js", "build/three.core.js", "examples/jsm/exporters/GLTFExporter.js")
+    if installed != version or not all((package / path).is_file() for path in required):
+        raise SystemExit(f"Three.js authoring needs three@{version}. Run npm --prefix web ci at the runtime root.")
+    return node, version
+
+
 def start(folder, args):
     if (folder / "direct.json").exists():
         raise SystemExit(f"{folder} already has a direct.json; edit it to change options, or use a new folder.")
@@ -181,13 +221,15 @@ def start(folder, args):
     if args.base:
         shape = 0  # Its surface is there from the start.
     data = checked({
-        "reference": name, "size": size, "height": args.height, "rounds": args.rounds,
+        "author": args.author, "reference": name, "size": size, "height": args.height, "rounds": args.rounds,
         "all_rounds": args.all_rounds, "hours": args.hours,
         "started": datetime.now().astimezone().isoformat(timespec="seconds"), "shape_rounds": shape,
         "criteria": [*args.criterion, *([f"triangles <= {args.triangles}"] if args.triangles else [])],
         "camera": view(args.height, (35, 8, 4 * args.height, 28, 0, 0)), "camera_fitted": False,
         "crops": {}, "landmarks": {}, "moving": None,
         "base": str(args.base.resolve()) if args.base else None})
+    if args.author == "three":
+        _, data["three_version"] = three_tools(runtime_root())
     folder.mkdir(parents=True, exist_ok=True)
     if name:
         shutil.copy2(args.reference, folder / name)
@@ -196,7 +238,7 @@ def start(folder, args):
     write(folder / "direct.json", data)
     if not (folder / "params.json").exists():
         write(folder / "params.json", {"height": args.height, "seed": 1})
-    print(f"Created {folder / 'direct.json'}. " + ("Write build.py. " if not args.base else "")
+    print(f"Created {folder / 'direct.json'}. " + (f"Write {SCRIPTS[args.author]}. " if not args.base else "")
           + ("Fit the camera with direct.py camera. " if name else "")
           + ("The first call of round shows the unchanged model as r00." if args.base else ""))
     for number, text in enumerate(data["criteria"], 1):
@@ -457,15 +499,23 @@ def build_round(root, folder):
         raise SystemExit(f"No more rounds: {now['stopped']}. Next: {now['next']}. Change rounds or hours in "
                          "direct.json only when the user asks for more.")
     unchanged = bool(data["base"]) and not done
-    if not unchanged and not (folder / "build.py").is_file():
-        raise SystemExit(f"Missing {folder / 'build.py'}")
+    script = SCRIPTS[data["author"]]
+    if not unchanged and not (folder / script).is_file():
+        raise SystemExit(f"Missing {folder / script}")
+    if data["author"] == "three":
+        node, version = three_tools(root)
+        if "three_version" not in data:
+            raise SystemExit("Missing three_version. Start a new folder with --author three.")
+        if version != data["three_version"]:
+            raise SystemExit(f"This run uses three@{data['three_version']}. Restore it or start a new work folder.")
     here = folder / "building"
     shutil.rmtree(here, ignore_errors=True)
     here.mkdir()
-    for name in INPUTS:
+    for name in (script, *INPUTS):
         if (folder / name).is_file():
             shutil.copy2(folder / name, here / name)
-    shutil.copy2(HERE / KIT, here / KIT)
+    helper = EXPORTER if data["author"] == "three" else KIT
+    shutil.copy2(HERE / helper, here / helper)
     stage, best = "build", now["best"]
     flags = ["quick", *(["shape"] if now["rounds_done"] < data["shape_rounds"] else []),
              *([f"earlier={best}"] if best else [])]
@@ -474,17 +524,23 @@ def build_round(root, folder):
         base = [folder / "base.glb"] if data["base"] else []
         if unchanged:
             shutil.copy2(base[0], here / "asset.glb")
+        elif data["author"] == "three":
+            # Use the host CPU policy. Only the subsequent Blender check takes a Blender slot.
+            run(root, None, [node, str(here / EXPORTER), str(root)], log=here / "build.log", timeout=SECONDS)
         else:
             blender(root, here / "build.py", [here / "params.json", here, *base], here / "build.log")
             shutil.rmtree(here / "__pycache__", ignore_errors=True)
         if not (here / "asset.glb").is_file():
-            raise RuntimeError("build.py ended without writing asset.glb")
+            raise RuntimeError(f"{script} ended without writing asset.glb")
         stage = "check"
         blender(root, HERE / "check.py", [folder, here, *flags], here / "check.log")
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         target = folder / f"f{len(folders(folder, 'f')) + 1:02d}"
         here.rename(target)
-        raise SystemExit(f"FAILED {target} ({stage}); it does not count as a round.\n{str(error)[:500]}\n"
+        message = str(error)
+        if data["author"] == "three" and stage == "build":
+            message = message.replace("None process failed", "Node.js process failed", 1)
+        raise SystemExit(f"FAILED {target} ({stage}); it does not count as a round.\n{message[:500]}\n"
                          + tail(target / f"{stage}.log", 40)) from error
     target = folder / ("r00" if unchanged else f"r{now['rounds_done'] + 1:02d}")
     here.rename(target)
@@ -498,7 +554,8 @@ def build_round(root, folder):
                                    f"  [measured {value(report, *asked[:2])}: {'met' if meets(text, report) else 'NOT met'}]")
     largest = max((max(image[1:]) for image in report["images"]), default=0)
     print(json.dumps({"round": target.name, "folder": str(target), "was": now["next"],
-                      **{k: report[k] for k in ("lowest_z", "triangles", "open_edges", "pictures")},
+                      **{k: report[k] for k in ("lowest_z", "triangles", "open_edges", "components",
+                                                "non_manifold_edges", "pictures") if k in report},
                       "size_m": " x ".join(map(str, report["size_m"])),
                       "images": f"{len(report['images'])}, largest {largest} px",
                       **{k: report[k] for k in ("moving_error", "view_errors") if k in report},
@@ -557,7 +614,7 @@ def finish(root, folder, args):
         raise SystemExit(f"{args.round} has not been judged.")
     shutil.rmtree(target, ignore_errors=True)
     target.mkdir()
-    for name in (*INPUTS, KIT, "asset.glb", "source.blend", "judge.json"):
+    for name in (*INPUTS, *SCRIPTS.values(), KIT, EXPORTER, "author.json", "asset.glb", "source.blend", "judge.json"):
         if (source / name).is_file():
             shutil.copy2(source / name, target / name)
     # Full quality took 17 minutes for a gate on a busy computer.
@@ -565,12 +622,14 @@ def finish(root, folder, args):
     report, now = read(target / "check.json"), state(folder, data)
     seen = now["judged"][args.round]
     unmet = [text for text in data["criteria"] if text not in seen["met"]]
-    write(target / "summary.json", {
+    author = read(target / "author.json") if (target / "author.json").is_file() else {"author": "blender"}
+    write(target / "summary.json", {**author,
         "source_round": args.round, "rounds_done": now["rounds_done"], "rounds": data["rounds"],
         "stopped": now["stopped"], "unmet_criteria": unmet, "judged_by": seen["by"], "shape_only": seen["shape_only"],
         "triangles": report["triangles"], "size_m": report["size_m"]})
     glb, budget, base = str(target / "asset.glb"), max(report["triangles"], 1000), Path(data["base"] or "")
-    done = f"{'Refined' if data['base'] else 'Modelled directly'} in Blender by script, {now['rounds_done']} rounds"
+    tool = f"Three.js (three@{author['three_version']})" if author["author"] == "three" else "Blender"
+    done = f"{'Refined' if data['base'] else 'Modelled directly'} in {tool} by script, {now['rounds_done']} rounds"
     if (base.parent / "manifest.json").is_file() and base.parent.parent.parent == root / ".assets":
         # A library model gets a new revision with its parent, not a new asset.
         spec = {"blender_edit_spec": {"asset_id": base.parent.parent.name, "revision": base.parent.name,
@@ -579,7 +638,7 @@ def finish(root, folder, args):
     else:
         spec = {"import_spec": {"asset_id": "CHOOSE-AN-ID", "provider": "import", "source": glb, "prompt": done,
                                 "triangle_budget": budget}}
-    print(json.dumps({"final": str(target), "unmet_criteria": unmet, "judged_by": seen["by"],
+    print(json.dumps({"final": str(target), "author": author["author"], "unmet_criteria": unmet, "judged_by": seen["by"],
                       "shape_only": seen["shape_only"], **spec}, indent=2, ensure_ascii=False))
 
 
@@ -593,6 +652,8 @@ def main(argv=None):
         return added
 
     new = command("start", "create the work folder and its options")
+    new.add_argument("--author", choices=SCRIPTS, default="blender",
+                     help="new models: Blender by default, three only for explicit Three.js authoring")
     new.add_argument("--height", type=float, required=True, help="metres")
     new.add_argument("--reference", type=Path, help="PNG or JPEG")
     new.add_argument("--rounds", type=rounds_option, default=DEFAULT_ROUNDS,

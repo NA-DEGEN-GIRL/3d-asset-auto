@@ -154,10 +154,13 @@ def test_time_limit_starts_no_further_round(direct, work):
 def test_measured_criteria(direct, tmp_path):
     marks = {"nose": {"px_off": 4.0}, "chin": {"px_off": 9.5}}
     report = {"size_m": [1, 1.5, 2], "lowest_z": 0, "triangles": 45000, "open_edges": 3, "materials": 1, "images": [],
-              "parts": {"left ear": {"triangles": 7, "open_edges": 0}}, "landmarks": marks}
+              "parts": {"left ear": {"triangles": 7, "open_edges": 0, "components": 1, "non_manifold_edges": 2}},
+              "landmarks": marks}
     for text, expected in {
             "triangles <= 45,000": True, "triangles < 45000": False, "height >= 1.95": True, "depth=1.5": True,
             "open_edges:left ear = 0": True, "open_edges = 0": False, "open_edges:tail = 0": False, "image_px <= 2048": True,
+            "components:left ear = 1": True, "non_manifold_edges:left ear = 0": False,
+            "components:tail = 0": False, "non_manifold_edges = 0": False,
             "landmark_px <= 5": False, "landmark_px:nose <= 5": True, "landmark_px:tail <= 5": False}.items():
         assert direct.meets(text, report) is expected, text
     assert not direct.meets("landmark_px <= 99", {**report, "landmarks": {**marks, "ear": {"problem": "missing"}}})
@@ -305,6 +308,103 @@ def test_refining_shows_the_unchanged_model_first(direct, work, tmp_path, monkey
     spec = result["blender_edit_spec"]
     assert (spec["asset_id"], spec["revision"], Path(spec["script"]).name) == ("goblin", "r1", "adopt.py")
     assert spec["parameters"] == {"glb": str(folder / "final/asset.glb")} and Path(spec["script"]).is_file()
+
+
+def test_legacy_runs_keep_blender_without_node(direct, work, monkeypatch):
+    monkeypatch.setattr(direct, "three_tools", lambda _: pytest.fail("unexpected Node dependency"))
+    folder = work("--rounds", "1")
+    options = direct.config(folder)
+    assert options.pop("author") == "blender"
+    direct.write(folder / "direct.json", options)
+    assert play(direct, folder, "r01") == "finish r01: the round limit is reached"
+    assert (folder / "r01/build.py").is_file()
+    assert not (folder / "r01/build.mjs").exists()
+
+
+def test_three_preflight_and_refinement_boundary(direct, work, tmp_path, monkeypatch):
+    base = tmp_path / "model.glb"
+    base.write_bytes(b"glb")
+    monkeypatch.setattr(direct.shutil, "which", lambda _: None)
+    with pytest.raises(SystemExit, match="refinement needs Blender"):
+        work("--author", "three", "--base", str(base))
+    with pytest.raises(SystemExit, match="Node.js"):
+        work("--author", "three")
+    assert not (tmp_path / "work").exists()
+    folder = work()
+    change(folder, author="unknown")
+    with pytest.raises(SystemExit, match="author"):
+        direct.main(["round", str(folder)])
+
+
+def test_three_preflight_requires_the_locked_package(direct, tmp_path, monkeypatch):
+    monkeypatch.setattr(direct.shutil, "which", lambda _: "node")
+    monkeypatch.setattr(direct.subprocess, "check_output", lambda *args, **kwargs: "true\n")
+    with pytest.raises(SystemExit, match="package-lock.json"):
+        direct.three_tools(tmp_path)
+    web = tmp_path / "web"
+    package = web / "node_modules/three"
+    package.mkdir(parents=True)
+    direct.write(web / "package-lock.json", {"packages": {"node_modules/three": {"version": "1.2.3"}}})
+    with pytest.raises(SystemExit, match="npm --prefix web ci"):
+        direct.three_tools(tmp_path)
+    for file in ("build/three.module.js", "build/three.core.js", "examples/jsm/exporters/GLTFExporter.js"):
+        (package / file).parent.mkdir(parents=True, exist_ok=True)
+        (package / file).touch()
+    direct.write(package / "package.json", {"version": "1.0.0"})
+    with pytest.raises(SystemExit, match="three@1.2.3"):
+        direct.three_tools(tmp_path)
+    direct.write(package / "package.json", {"version": "1.2.3"})
+    assert direct.three_tools(tmp_path) == ("node", "1.2.3")
+
+
+def test_three_rounds_use_the_selected_source_and_keep_review_rules(direct, work, monkeypatch, capsys):
+    monkeypatch.setattr(direct, "three_tools", lambda _: ("node", "1.2.3"))
+    check = direct.run
+
+    def launch(root, runtime, command, *, log, timeout):
+        if runtime == "blender":
+            assert Path(command[command.index("--python") + 1]).name == "check.py"
+            return check(root, runtime, command, log=log, timeout=timeout)
+        assert runtime is None and timeout and command == ["node", str(log.parent / direct.EXPORTER), str(root)]
+        assert (log.parent / direct.EXPORTER).is_file()
+        assert not (log.parent / "build.py").exists()
+        snapshot = (log.parent / "build.mjs").read_bytes()
+        if snapshot == b"broken":
+            raise RuntimeError("None process failed (1)")
+        direct.write(log.parent / "author.json", {"author": "three", "three_version": "1.2.3"})
+        (log.parent / "asset.glb").write_bytes(snapshot)
+
+    monkeypatch.setattr(direct, "run", launch)
+    folder = work("--author", "three", "--rounds", "2")
+    script = folder / "build.mjs"
+    with pytest.raises(SystemExit, match="Missing .*build.mjs"):
+        direct.main(["round", str(folder)])  # Never use a stray build.py.
+    script.write_bytes(b"broken")
+    with pytest.raises(SystemExit, match="does not count.*\\nNode.js process failed"):
+        direct.main(["round", str(folder)])
+    assert (folder / "f01/build.mjs").read_bytes() == b"broken"
+    script.write_bytes(b"first")
+    change(folder, three_version="1.1.0")
+    with pytest.raises(SystemExit, match="Restore it"):
+        direct.main(["round", str(folder)])
+    change(folder, three_version="1.2.3")
+    direct.main(["round", str(folder)])
+    with pytest.raises(SystemExit, match="no verdict"):
+        direct.main(["round", str(folder)])
+    direct.main(["judge", str(folder), "r01", "--note", "check the profile"])
+    script.write_bytes(b"second")
+    assert play(direct, folder, "r02", "--no-gain").startswith("finish r01")
+    capsys.readouterr()
+    direct.main(["finish", str(folder), "r01"])
+    result = json.loads(capsys.readouterr().out)
+    final = folder / "final"
+    assert result["author"] == "three" and "Three.js" in result["import_spec"]["prompt"]
+    assert direct.read(final / "summary.json")["three_version"] == "1.2.3"
+    assert (final / "asset.glb").read_bytes() == (final / "build.mjs").read_bytes() == b"first"
+    assert (final / direct.EXPORTER).is_file() and not (final / "build.py").exists()
+    change(folder, author="blender")
+    with pytest.raises(SystemExit, match="new folder"):
+        direct.main(["status", str(folder)])
 
 
 def test_rounds_past_ninety_nine_stay_in_order(direct, tmp_path):

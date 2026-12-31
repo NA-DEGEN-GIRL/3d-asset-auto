@@ -8,6 +8,8 @@
 
 유료 Tripo를 쓰려면 “Tripo3D로 만들어 줘”라고 명시하고 [Tripo 가이드](docs/TRIPO.md)의 키·요청 예시를 사용합니다. 에셋당 표준 생성 1회는 기본 설정으로 자동 진행하므로 `max_credits`를 직접 지정할 필요가 없습니다. 단일 이미지 또는 정면 포함 2–4방향 이미지를 지원하며, 나머지 Blender 처리·렌더 검토·GLB 전달은 같습니다. API 키가 있어도 아래 기본 흐름은 로컬 TRELLIS.2를 사용합니다.
 
+직접 모델링을 원하면 “철문을 직접 만들어 줘”라고 요청하세요. 기본 도구는 Blender입니다. “철문을 Three.js 코드로 직접 만들고 GLB와 소스도 줘”라고 하면 아래 생성 단계 대신 [Three.js 제작 환경](INSTALL.md#optional-direct-modelling-in-threejs)을 준비하고 [직접 모델링 절차](.agents/skills/3d-assets/references/direct-modelling.md#author-in-threejs)를 따릅니다.
+
 ## 1. 참조 이미지 준비
 
 사용자가 준 이미지를 쓰거나, 텍스트 요청이면 LLM이 `hub-imagegen` 스킬로 참조를 준비합니다. 런타임의 `prompt` 필드는 이미지 생성 명령이 아닙니다. 이미지와 이미지 생성 도구가 모두 없으면 참조가 필요한 상황을 알립니다.

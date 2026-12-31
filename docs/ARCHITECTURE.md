@@ -26,7 +26,17 @@ flowchart TD
     C2 --> C
     C3 --> C
     B -. "Tripo로 만들어 줘" .-> T1
-    B -. "직접 만들어 줘" .-> D[LLM이 Blender로 직접 모델링]
+    B -. "직접 만들어 줘" .-> D[Blender · build.py]
+    B -. "Three.js로 모델링해 줘" .-> JS[Node.js + Three.js · build.mjs]
+    D --> DX[선택한 도구로 GLB 내보내기]
+    JS --> DX
+    DX --> DQ[Blender에서 GLB 수치 검사와 비교 렌더]
+    DQ --> DJ{회차 심사와 종료 조건 확인}
+    DJ -- 계속 --> DE[같은 도구의 스크립트와 설정 수정]
+    DE --> DX
+    DJ -- 종료 --> DF[선택한 GLB와 제작 원본 보존]
+    DF --> K
+    DF -. 라이브러리에 등록할 때 .-> I
     B -- 기존 파일 --> I[가져오기]
     B -- 이미 만든 모델 --> L
 
@@ -46,7 +56,6 @@ flowchart TD
     G1 --> F[Blender: 부위 합치기, 정리, 내보내기, 검사, 렌더]
     T1 --> F
     C --> F
-    D --> F
     I --> F
     F --> REV[새 revision: GLB, 편집 원본, 렌더, 기록]
     REV --> L{LLM이 결과를 보고 판단}
@@ -81,11 +90,18 @@ flowchart TD
 
 실선은 기본 경로이고 점선은 사용자가 요청했거나 필요할 때만 가는 경로입니다. Tripo는 생성, 리깅, 프리셋 동작, 부품 분리, 텍스처를 각각 따로 고를 수 있습니다. 생성만 Tripo로 하고 리깅은 로컬로 하거나 그 반대도 됩니다. 모두 유료이고 사용자가 말했을 때만 씁니다. 동작 방법도 사용자가 정하면 그대로 따릅니다. 원래 생성 출처와 이후 처리 출처는 따로 기록합니다.
 
+## 직접 모델링
+
+[직접 모델링](../.agents/skills/3d-assets/references/direct-modelling.md)은 스킬의 `direct.py`에서 실행합니다. 새 모델은 기본으로 Blender를 사용하며, 사용자가 Three.js로 제작하라고 지정하면 `start --author three`를 씁니다. 기존 모델을 다듬는 `--base`는 Blender 전용입니다. 웹 미리보기는 별도 요청으로 실행합니다.
+
+회차마다 내보낸 GLB를 Blender에서 다시 읽고 같은 카메라로 비교합니다. 기본 한도는 6회입니다. Three.js로 만든 경우 `finish`가 `final/`에 `asset.glb`와 함께 `build.mjs`, `params.json`, `three_export.mjs`, `author.json`을 보존합니다. `source.blend`는 GLB를 가져온 사본입니다. 라이브러리에 정적 모델로 가져오면 부모·자식 관계가 사라지므로 경첩처럼 계층이 필요한 모델은 원본 GLB를 전달합니다.
+
 ## 구현 위치
 
 | 경로 | 역할 |
 | --- | --- |
 | [.agents/skills/3d-assets](../.agents/skills/3d-assets/SKILL.md) | 요청 해석·provider 선택·검토 절차와 실행 래퍼 |
+| [direct.py](../.agents/skills/3d-assets/scripts/direct/direct.py) · [three_export.mjs](../.agents/skills/3d-assets/scripts/direct/three_export.mjs) · [check.py](../.agents/skills/3d-assets/scripts/direct/check.py) | 직접 모델링 회차 관리, Three.js 내보내기, 두 방식의 공통 GLB 검사와 렌더 |
 | [models.py](../src/asset_auto/models.py) | 입력 스키마·필드 제한·추가 필드 거절 |
 | [cli.py](../src/asset_auto/cli.py), [mcp_server.py](../src/asset_auto/mcp_server.py) | CLI·선택적 stdio MCP 진입점 |
 | [jobs.py](../src/asset_auto/jobs.py) | 작업 제출, 별도 프로세스, 상태·로그 기록 |
