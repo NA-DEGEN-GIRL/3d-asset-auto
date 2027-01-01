@@ -150,8 +150,8 @@ Separate pictures of each piece hide what matters. Put all pieces, the scans and
 
 On 2027-01-01 a small local model got the same request three times: three gravestones, a wall and a fence for a foggy graveyard.
 
-- **Without this guide** it generated the gravestones and scripted wall and fence: rich stones, but 93,000 triangles in five files that did not share a look.
+- **Without this guide** it generated the gravestones and scripted wall and fence: the most detailed stones, but 93,000 triangles in five files and no lighter copy.
 - **With a first version that left gravestones to the script** it made three plain copies of the example, clearly the weakest result.
-- **With the guide as it is now** it made one file of 24,620 triangles, 4.3 MB when packed, with stones that belong together and a wall and fence that continue without a gap.
+- **With the guide as it is now** it made one file of 24,620 triangles, 4.3 MB when packed, with stones that belong together and a wall and fence that continue without a gap. Up close its stones are plainer than those of the first run, which had five times the triangles each.
 
 A strong model's scripted graves, worked over in many rounds, had won a blind comparison against older generated ones before. A script can win, but it has to win a comparison first.

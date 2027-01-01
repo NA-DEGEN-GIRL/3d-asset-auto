@@ -4,7 +4,7 @@
 
 Local tools for asking an LLM to generate, edit and review 3D assets. The default workflow is **reference image → generation through comfy-bridge (TRELLIS.2) → Blender processing → agent review of measurements and renders, with necessary corrections → GLB delivery**. A destination game project is optional. The whole process and its defaults are in the [flow chart below](#flow-and-defaults).
 
-**For a new model the agent first chooses the way that suits each part.** Forms that the eye judges, such as characters, statues and furniture, are generated with TRELLIS.2, and so is anything in doubt. Parts whose drawing is their look (wings, banners), whose form a picture states (emblems, pixel art) or that numbers settle (modular walls, voxels) are made by code. Say “by code” or “generate it” and that is followed. See [what is made by code](.agents/skills/3d-assets/references/user-guide.en.md#what-is-made-by-code).
+**For a new model the agent first chooses the way that suits each part.** Forms that the eye judges, such as characters, statues and furniture, are generated with TRELLIS.2, and so is anything in doubt. Parts whose drawing is their look (wings, banners), whose form a picture states (emblems, pixel art) or that numbers settle (modular walls, voxels) are made by code. Props that fill one place, such as a graveyard or a camp, are planned together as a set. Say “by code” or “generate it” and that is followed. See [what is made by code](.agents/skills/3d-assets/references/user-guide.en.md#what-is-made-by-code).
 
 **“Build the gate directly” selects Blender. “Build the gate directly in Three.js” selects [Three.js modelling](.agents/skills/3d-assets/references/direct-modelling.md#author-in-threejs).** Three.js authoring supports new static models. “A gate for Three.js” specifies the destination only. “Show it on the web” requests a preview.
 
@@ -85,6 +85,10 @@ Request
  ▼
 [Agent] sets the goal and acceptance criteria
  │
+ ├─ props that fill one place ────── background prop set: list, sizes and materials settled at once, then each piece below
+ │   ├ things people look at ─────── generation (gravestones, statues, crates)
+ │   ├ pieces that must meet ─────── code, rule (walls, fences, steps)
+ │   └ common rocks and stumps ───── generation, or free scans in a realistic set
  ▼
 [Agent] asks for each part "what decides its form?" → says the way and the reason in one line and starts
  │
@@ -92,10 +96,13 @@ Request
  ├─ the eye, or in doubt ─────────── generation (default): characters, creatures, statues, furniture, weapons
  │   ├ reference image ───────────── the supplied one, otherwise made with ★ hub-imagegen
  │   ├ model ─────────────────────── comfy-bridge: TRELLIS.2 / "with Pixal3D"
+ │   ├ server is off ─────────────── finish what needs no inference, report and stop; never look for another address
+ │   ├ code might look better ────── make both, compare them in the same views, deliver the better one
  │   └ voxel or faceted style ────── a script converts the generated model
  ├─ a drawing on something thin ──── code, artwork: laid on a bent surface (wings, banners, capes)
  ├─ a picture that states the form ─ code, relief: from outline, pixels or heights (emblems, pixel art)
  ├─ sizes, grid, repetition ──────── code, rule: computed from numbers (modular walls, voxel chests, gems)
+ │   └ old stone and timber ──────── broken edges, with shade, dirt and moss
  │
  │  Ways taken only when you say so
  ├─ "with Tripo" ─────────────────── Tripo API: generation (paid, default H3.5 / "with H3.1")
@@ -143,8 +150,13 @@ Request
  │
  ├─ hair on request ──────────────── AnyHair (not through the bridge) → wind video / Unreal file
  │
+ ├─ check a prop set ─────────────── all pieces in one scene, seen from the game's distance
+ │
  └─ accepted ─────────────────────── GLB delivery
+     └ "make the file smaller" ───── pack-textures: a copy beside the original with only its textures compressed
 ```
+
+**What is set as a default, such as the order of work or the tool,** gives way only when the result clearly gets better, and the agent says why in one line. Your words, how far something may be changed, cost and permissions, and the checks before delivery stay. See [what is fixed and what is a default](.agents/skills/3d-assets/references/user-guide.en.md#what-is-fixed-and-what-is-a-default).
 
 **The colour and surface of parts made by code** are chosen and mixed by the agent: numbers for simple materials such as metal or gems, formulas for simple patterns, and pictures from `hub-imagegen` for drawings and for wood or stone. A generated model gets its shape and texture together. **A failed generation or an unreachable server is no reason to switch to code.**
 
@@ -153,6 +165,7 @@ Request
 | The way it is made | The agent chooses per part and says so in one line. In doubt it generates | “make it by code”, “generate it” |
 | New model | TRELLIS.2, about 30,000 triangles, 1024 texture (2048 with several views). The agent raises it to 2048 for faces and small patterns | “with Pixal3D”, “10,000 triangles”, “maximum quality” |
 | New model, Tripo | H3.5 with texture and PBR, at most 40,000 triangles. **Estimated 40 credits** | “with H3.1” (estimated 30 credits) |
+| Background prop set | Props asked for one place are planned as a set. Things people look at are generated, pieces that must meet are code | “make the gravestones by code too”, “generate the wall as well” |
 | Fixing a generated model | Only what fails the requested use, in one small repair. Face, proportions and textures stay, and flaws are reported | “as generated”, “fix whatever is wrong”, “refine it” |
 | Direct modelling | Blender, at most 6 rounds, ending earlier when no visible fault is left | “build it in Three.js”, “run all 3 rounds”, “until it meets the criteria” |
 | Existing file | Limit of 40,000 triangles. Above it a plain model is reduced; a rigged or animated one is left alone and the import stops with a message | “keep the source density”, “up to 100,000 triangles” |
@@ -162,6 +175,7 @@ Request
 | Simple walk | `walk`, in place, authored in Blender without inference | “make it run”, “an idle” |
 | Tripo cost guard | Up to an estimated 100 credits per job. It does not cap the actual charge | “within 30 credits” |
 | Delivery | GLB, Blender source, renders from five directions. No game engine check and no web viewer | “check it in Godot”, “show it on the web” |
+| A lighter copy | Made when the file size is limited, and offered for a model that goes into a game or onto the web | “make the file smaller”, “textures at 1024” |
 
 Checked on 2026-12-27 against comfy-bridge 1.13.0 and Tripo's price list. The bridge owns the defaults of local generation and Kimodo, so they can change with its version. Tripo is used only when you say so, and generation, rigging, segmentation and motion are chosen separately. The [architecture guide](docs/ARCHITECTURE.en.md) has a flow chart with the role of each file.
 
