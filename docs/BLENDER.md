@@ -63,7 +63,7 @@ uv run --no-sync python -m asset_auto.cli job JOB_ID
 | `stash_action(owner, name=None)` | active action/slot을 내보낼 클립으로 보관 |
 | `bake_action(owner, name, frame_start, frame_end)` | 준비한 constraint·리타게팅 결과를 object/pose keyframe으로 bake |
 
-그림이나 규칙으로 형태를 만드는 `picture`, `material`, `tileable`, `normals`, `model`, `sheet`, `plate`, `blocks`, `voxels`, `facets`, `mesh`, `tile_uv`도 `context`에 있습니다. 인자와 예시는 [코드로 만드는 부위](../.agents/skills/3d-assets/references/code-built.md#write-it-and-run-it)를 참고합니다.
+그림이나 규칙으로 형태를 만드는 `picture`, `material`, `tileable`, `normals`, `model`, `sheet`, `plate`, `blocks`, `voxels`, `facets`, `mesh`, `tile_uv`, `worn`, `weathered`도 `context`에 있습니다. 인자와 예시는 [코드로 만드는 부위](../.agents/skills/3d-assets/references/code-built.md#write-it-and-run-it)를 참고합니다.
 
 좌표는 Blender Z-up·미터입니다. 뼈의 edit-mode 구조·메시 좌표·가중치·재질 변경에는 `capture_rest()`가 필요하지 않습니다. 임의의 리그 수정과 사용자 동작을 작성할 수 있지만, 학습된 동작 생성이나 자동 리타게팅 해법이 제공되는 것은 아닙니다. constraint는 최종 GLB에서 재현되도록 bake하고 실제 출력의 변형·클립을 확인합니다.
 

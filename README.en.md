@@ -300,6 +300,7 @@ To delegate installation, provide the repository URL and ask:
 | Default image-to-3D | TRELLIS.2 (default) or Pixal3D from one reference image or 2–4 directions including the front, submitted through comfy-bridge to your own Comfy3D gateway |
 | Explicit Tripo generation | One image or 2–4 named views including the front; paid standard PBR generation |
 | Parts made by code | Chosen by the agent per part, or on “by code”. Moving surfaces that carry a drawing, solids from a picture's outline, pixels or heights, and geometry computed from sizes and rules. Can also turn a generated model into voxel or faceted style; [method and examples](.agents/skills/3d-assets/references/code-built.md) |
+| Background prop sets | Props for one place planned together: things people look at are generated, walls, fences and steps that must meet come from code with shared materials, common rocks and stumps also from free scans; [method and test](.agents/skills/3d-assets/references/prop-sets.md) |
 | Direct modelling (on request) | Build a new model with Blender or explicitly request Three.js. Refining an existing model uses Blender. Compare each round’s GLB through the same camera and keep the chosen script and `params.json` with the model. [Round limits and authoring](.agents/skills/3d-assets/references/direct-modelling.md) |
 | Import | GLB/Blend; `character` preserves rigs/clips, `animated` preserves unrigged object/morph clips |
 | Static edits | Named-object rename, size, position, material, normals and small-gap welding |
@@ -307,6 +308,7 @@ To delegate installation, provide the repository URL and ask:
 | Basic motion presets | Procedural Blender IK without inference: `idle`, `walk`, `run`, preserving other clips |
 | Human motion | `motion`: motion from a video (GEM-X), text (Kimodo) or an earlier job applied to an existing rig as a new clip, preserving others |
 | Blender authoring | Object/custom motion and rig/weight/material edits in a new revision |
+| A lighter copy | `pack-textures` stores a GLB beside the original with only its textures compressed; shape, rig and motion stay, and before and after are compared in pictures |
 | Clip merging | Compatible revision or external GLB clips combined in one GLB |
 | Clip preservation comparison | `compare-animations` compares time, interpolation, transforms and model data; no Blender required |
 | Purpose-based assessment | Optional `assess`: usage/playback contracts, loop/activity checks, critical moments from multiple views and missing coverage |

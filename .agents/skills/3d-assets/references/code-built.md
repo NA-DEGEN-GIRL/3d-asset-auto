@@ -19,6 +19,7 @@ Cases that are easy to get wrong:
 - **A thing with an ornament:** the round shield with its grip is generated, together with a sculpted dragon on it. A flat crest with a clear outline can be a relief.
 - **A ruined or carved piece that must fit a grid:** the piece follows the rule, rubble and figures on it are generated and placed by the script.
 - **Wings are artwork,** feathered ones too: the drawing is what one sees, layers can move apart, and membranes or glowing feathers need thin sheets. Give them depth through the bend, a second layer or single bent feathers. Generated wings have more relief but not your drawing; they are the alternative when the user wants thick plumage or the sheets disappoint.
+- **Several props for one place,** such as walls, fences and steps: read [background prop sets](prop-sets.md) before building the first one.
 - **A coloured drawing to be raised:** outline and holes are stated, heights are not. Give it one even thickness, or a few steps that you name in the report. Ask when exact heights matter.
 
 ## The picture each way needs
@@ -61,6 +62,8 @@ The script gets `context`, with everything the [Blender guide](../../../../docs/
 | `facets(name, object, triangles, detail=.25)` | a finished shape rebuilt from that many flat faces, each in the main colour of its place. What differs strongly, such as eyes and markings, stays painted on them; `detail=2` leaves plain faces |
 | `mesh(name, points, faces, uv=, material=, smooth=)` | an object from plain lists |
 | `tile_uv(object, metres)` | a repeating picture at the same scale on every side |
+| `worn(name, parts, triangles, cut=(), grain=.015, chip=1, rough=.006, seed=0, material=)` | simple closed solids as one old body: merged, recesses cut, edges broken and rounded, skin uneven. Parts and cutters disappear, and the origin is the scene's. `grain` is the smallest step in metres |
+| `weathered(objects, dirt=1, moss=0, seed=0)` | shade in corners, dirt at the foot and moss, as colours of the points that multiply the material. Needs no picture and is stored as glTF's `COLOR_0`. Call it once per piece, after its materials, before bones and shape keys, and while it stands on Z = 0; only then move it to its place |
 
 All of `bpy`, `numpy` and `mathutils` is there too. What the script has to respect:
 
@@ -196,10 +199,10 @@ model.hide_render = True
 
 Plain shapes in one colour look like a placeholder next to a generated asset. Before you deliver:
 
-- Break hard edges with a small `BEVEL` modifier, about 2–4% of the part's thickness. Voxels and facets stay sharp.
+- Break hard edges with a small `BEVEL` modifier, about 2–4% of the part's thickness. Voxels and facets stay sharp. Old stone, plaster and timber get `worn` and `weathered` instead.
 - Give large surfaces a real picture through `material(image=…)` and `tile_uv`: one from the target project, a free scan, or one from `hub-imagegen` described as seamless and evenly lit. A generated one nearly always keeps a faint seam, which `tileable` removes; `normals` lets light catch its grain.
 - Keep artwork matt, as `sheet` does by itself: its light is painted in, and a smooth surface lays a pale haze over it.
-- Pictures make up nearly the whole file. About 1024 pixels are enough for most props, and shades of one picture belong into `colour`, not into copies.
+- Pictures make up nearly the whole file. About 1024 pixels are enough for most props, and shades of one picture belong into `colour`, not into copies. They are stored without loss; [pack](runtime.md#a-lighter-copy-for-delivery) the finished asset when the file should be small.
 - Vary repeated pieces a little: length, tilt, shade, which part of the picture they show.
 - Take proportions from a picture of the real thing instead of guessing them.
 

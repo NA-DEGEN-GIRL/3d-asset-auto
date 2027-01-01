@@ -63,7 +63,7 @@ The injected context is implemented in [authoring tools](../src/asset_auto/blend
 | `stash_action(owner, name=None)` | Store the active action/slot as an exportable clip |
 | `bake_action(owner, name, frame_start, frame_end)` | Bake prepared constraints/retargeting to object/pose keyframes |
 
-`context` also has the tools that make shapes from pictures and rules: `picture`, `material`, `tileable`, `normals`, `model`, `sheet`, `plate`, `blocks`, `voxels`, `facets`, `mesh` and `tile_uv`. Arguments and examples are in [parts made by code](../.agents/skills/3d-assets/references/code-built.md#write-it-and-run-it).
+`context` also has the tools that make shapes from pictures and rules: `picture`, `material`, `tileable`, `normals`, `model`, `sheet`, `plate`, `blocks`, `voxels`, `facets`, `mesh`, `tile_uv`, `worn` and `weathered`. Arguments and examples are in [parts made by code](../.agents/skills/3d-assets/references/code-built.md#write-it-and-run-it).
 
 Authoring coordinates are Blender Z-up meters. Bone edit-mode structure, mesh coordinates, weights and materials do not require `capture_rest()`. Custom authoring is not learned motion or a general automatic retarget solver. Bake constraints as needed and verify the final exported motion/deformation.
 

@@ -132,7 +132,9 @@ flowchart TD
 
 Tripo의 비용 계획은 로컬 읽기 전용이며 선택 필드 `max_credits`는 기본값 100으로 예상치만 제한합니다. 표준 생성 예상 비용은 40이며, 명시적으로 요청한 표준 생성은 추가 크레딧 확인 없이 진행합니다. 유료 제출·상태 조회·결과 다운로드를 구분하고, 원격 task ID를 revision에 저장해 알려진 작업을 다시 과금하지 않고 이어받습니다. 제출 성공 여부가 불확실하면 자동 재전송하지 않고, 미리 기록한 번호로 Tripo 사용 기록에서 작업을 찾습니다. 키·입력·비용·복구 계약은 [Tripo 가이드](TRIPO.md)에 있습니다.
 
-`blender-build`는 그림이나 수치가 형태를 정하는 부위를 새 에셋으로 만듭니다. LLM이 쓴 스크립트를 빈 장면에서 실행하고, 곡선·글자·수정자를 메시로 바꿔 내보냅니다. 스크립트·입력 파일·매개변수와 고른 방식, 그 이유를 revision에 함께 보관하므로 다른 수치로 다시 만들 수 있습니다. 언제 고르는지는 [스킬의 첫 단계](../.agents/skills/3d-assets/SKILL.md#first-choose-how-each-part-is-made), 쓰는 법은 [코드로 만드는 부위](../.agents/skills/3d-assets/references/code-built.md)에 있습니다.
+`blender-build`는 그림이나 수치가 형태를 정하는 부위를 새 에셋으로 만듭니다. LLM이 쓴 스크립트를 빈 장면에서 실행하고, 곡선·글자·수정자를 메시로 바꿔 내보냅니다. 스크립트·입력 파일·매개변수와 고른 방식, 그 이유를 revision에 함께 보관하므로 다른 수치로 다시 만들 수 있습니다. 언제 고르는지는 [스킬의 첫 단계](../.agents/skills/3d-assets/SKILL.md#first-choose-how-each-part-is-made), 쓰는 법은 [코드로 만드는 부위](../.agents/skills/3d-assets/references/code-built.md)에 있습니다. 한 장소의 소품 여러 개는 [배경 소품 세트](../.agents/skills/3d-assets/references/prop-sets.md)로 함께 계획합니다.
+
+`pack-textures`는 완료된 revision의 `packed/` 폴더에 전달용 GLB를 만듭니다. 그림만 JPEG로 바꾸거나 줄이며, 모양·리그·동작 데이터와 재질 설정은 그대로입니다. 원본 파일과 manifest는 바꾸지 않습니다.
 
 `procedural`은 이미 있는 기본 도형 recipe를 실행하는 이전 경로입니다. `import`는 제공된 기존 GLB/Blend를 가져옵니다. 기본 정적 경로는 정규화를 위해 계층을 평탄화하며 리그·동작을 거절합니다. `asset_kind: "character"`는 리그를 요구하고, `asset_kind: "animated"`는 리그 없이도 실제 object/morph 클립을 보존합니다. 둘 다 별도 worker로 계층·동작을 유지합니다. 정적 모델 수정은 추론이나 유료 API를 다시 실행하지 않으며, 리그·동작이 있는 부모는 `blender-edit`로 변경합니다.
 

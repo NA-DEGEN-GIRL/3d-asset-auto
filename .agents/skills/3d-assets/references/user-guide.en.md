@@ -57,9 +57,22 @@ For a new model the agent looks at **what decides the form** of each part and ch
 - **Ways can be mixed in one asset**: the knight is generated, and only the cape whose crest must stay crisp and flutter is artwork.
 - **A failed generation or a server that is off never switches to code.** The other way round, when the agent chose code and the part still looks wrong after about three corrections, it generates it and tells you.
 - You get a GLB and its Blender source. Light trails, sparks and reactions to the game do not fit into a GLB; name your game engine when you need them.
+- **Old stone and timber are made to look old**: plain solids are merged, their edges broken, and corners, foot and top get shade, dirt and moss.
 - **“Build it directly” means something else**: [direct modelling](direct-modelling.md), corrected round by round against a reference picture.
 
 The script and its input files are kept with the asset, so that it can be made again with other numbers or another picture. The method and example code are in [parts made by code](code-built.md).
+
+## Background prop sets
+
+Props that fill one place, such as a graveyard, a camp or a market, are **planned as a set**, not one by one. What people look at, such as gravestones, statues and crates, is generated; walls, fences and steps that must meet are made by code and share their stone, wood and iron. Realistic sets may also use free (CC0) scanned rocks and materials. All pieces are judged together in one scene. The method and a test are in [background prop sets](prop-sets.md).
+
+## A lighter copy
+
+Textures make up most of a file. Say **“make the file smaller”** and you get a GLB beside the original whose textures are compressed while shape, rig and motion stay the same. Five generated models that were tried became about 4 times smaller without a visible loss. Shrinking the pictures to 1024 as well, which suits background props, makes the file smaller still. Before and after are compared in pictures, and the original is not changed.
+
+## What is fixed and what is a default
+
+Your words, how far something may be changed, cost and uploads, resource limits and the checks before delivery do not change. **Defaults**, such as the order of work or the tool, give way when another way clearly makes the result better; the agent says in one line what gets better and why. It never switches to save work or because a generation failed.
 
 ## How far a generated model is changed
 
@@ -87,6 +100,10 @@ This covers only the look of a generated model. Requested rigs and motion are ma
 > `$3d-assets` Make a metal wall ornament from this guild emblem PNG. The holes must stay open.
 
 > `$3d-assets` Make a stone wall set for a dungeon: a straight 2 m piece, a corner and a doorway that fit together exactly.
+
+> `$3d-assets` Make a set of background props for a foggy graveyard: four kinds of gravestone, a fence, an iron gate and a lantern.
+
+> `$3d-assets` Make this chest GLB small enough for the web and show me the difference in quality.
 
 > `$3d-assets` Make a dragon in voxel style.
 

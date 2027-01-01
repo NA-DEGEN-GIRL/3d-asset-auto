@@ -35,6 +35,7 @@ resume-blender-edit <asset_id> <revision> [--async]
 resume-merge-animations <asset_id> <revision> [--async]
 job <job_id>
 list
+pack-textures <asset_id> <revision> [--size PIXELS] [--quality 90] [--async]
 inspect <asset_id> <revision>
 assess <request.json> [--async]
 review <asset_id> <revision> --result pass|fail --notes "Specific observations"
@@ -65,6 +66,15 @@ Use actual sampled frame PNGs for agent animation review; a static browser draw 
 
 `assess` optionally records a purpose/representation/playback contract and evaluates selected final GLB clips with critical-frame selection. Read [QUALITY.md](../../../../docs/QUALITY.md) for budgets, actual measurement scope and evidence coverage. Static contracts do not start Blender; motion assessment needs Blender only. MCP equivalents are `assess_asset` and `asset_usage`. `usage.json`, `assessment.json` and `assessments/q.../` are sidecars; the GLB/source/manifest are unchanged. Usage metadata follows clip renames/selection on completed-revision merges without inheriting quality approval.
 
+## A lighter copy for delivery
+
+`pack-textures` writes `packed/asset.glb` into the folder of a finished revision. Pictures become JPEG and, with `--size`, smaller. Geometry, rig, clips and material settings stay exactly as they are, and the revision itself is not touched. Packing again replaces the copy. MCP name: `pack_asset_textures`.
+
+- **`--size`** is the longest side of colour and normal pictures; roughness, metalness and occlusion get half of it. Without it every picture keeps its pixels. 1024 suits background props, 2048 a face or anything seen close up. When the user asked for full texture quality, deliver the original and make no copy.
+- **Cut-outs** with transparency stay PNG and only shrink. **Left as they are:** pictures drawn without smoothing, such as pixel art and palettes, pictures up to 64 pixels, pictures that serve both as colour and as data, and WebP or KTX2 pictures with their stand-ins.
+- **Look at the result.** `before-front.png`, `before-perspective.png` and `before-detail.png` lie beside the same views of the copy. Compare the close view first: blurred grain, blocks, coloured rims or stains on smooth metal call for a larger size or a higher quality. `report.json` lists the PNG and JPEG pictures with use and size. Its `mean_change`, from 0 to 255, is what the encoding changed after any shrinking; a high number on a noisy picture is normal. The picture memory is an estimate for uncompressed pictures with mipmaps.
+- **Work on from the original,** never from the packed copy: edits, rigging and a later repack start from the finished revision.
+
 For first installation, personal-skill links or MCP client setup, read the repository's [INSTALL.md](../../../../INSTALL.md). This wrapper requires the shared checkout and its `.venv`; copying only the skill folder is insufficient.
 
 Each completed revision lives in `<runtime-root>/.assets/<asset_id>/<revision>/`:
@@ -77,6 +87,7 @@ Each completed revision lives in `<runtime-root>/.assets/<asset_id>/<revision>/`
 - `review.json`: explicit agent/human visual observations, when recorded.
 - `godot.json`: real Godot import/instantiation/material/convex-collision check, when run.
 - `three.json`: browser-reported GLTFLoader + WebGL draw check, when viewed.
+- `packed/`: the lighter copy with its report and comparison views, when made.
 - Worker requests/logs, copied input references and raw generated GLB for inference providers.
 - `comfy-bridge.json`: request ID, state, requested and applied options of the revision's bridge job; `bridge/<id>/` holds the verified download with its private `receipt.json`. The manifest summarizes a generation as `local_generation` and other jobs inside `local_processing`.
 - `tripo.json`: Tripo task ID, status and provenance for paid cloud generation, including an interrupted/incomplete revision.

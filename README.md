@@ -300,6 +300,7 @@ LLM은 제공된 이미지를 쓰거나 `hub-imagegen` 스킬로 참조를 준�
 | 기본 이미지→3D | 참조 이미지 한 장 또는 정면 포함 2–4방향 이미지로 TRELLIS.2(기본) 또는 Pixal3D. comfy-bridge로 내 Comfy3D 게이트웨이에 제출 |
 | Tripo API (명시적 선택) | 단일 이미지 또는 정면 포함 2–4방향 참조, 유료 표준 PBR 모델 생성 |
 | 코드로 만드는 부위 | LLM이 부위마다 고르거나 “코드로”라고 할 때. 원화를 입힌 움직이는 면, 그림의 외곽선·픽셀·높이로 만든 입체, 크기와 규칙으로 계산한 형태. 생성한 모델을 복셀이나 각진 면 스타일로 바꾸기도 가능; [방법과 예시](.agents/skills/3d-assets/references/code-built.md) |
+| 배경 소품 세트 | 한 장소의 소품을 함께 계획. 눈에 띄는 소품은 생성으로, 이어져야 하는 담·울타리·계단은 코드와 공용 재질로, 흔한 바위·나무는 무료 스캔도 사용; [방법과 실험](.agents/skills/3d-assets/references/prop-sets.md) |
 | 직접 모델링 (요청 시) | 새 모델은 Blender 또는 명시한 Three.js로 제작. 기존 모델을 다듬을 때는 Blender 사용. 같은 카메라에서 회차별 GLB를 비교하고 선택한 모델의 스크립트와 `params.json`을 함께 보존. [회차 설정과 제작 방법](.agents/skills/3d-assets/references/direct-modelling.md) |
 | 가져오기 | `.glb`, `.blend`; `character`로 리그·클립 보존, `animated`로 리그 없는 object/morph 동작 보존 |
 | 부분 수정 | 정적 메시의 실제 부품 이름 기준 이름·크기·위치·재질·노멀·작은 간격 용접 |
@@ -307,6 +308,7 @@ LLM은 제공된 이미지를 쓰거나 `hub-imagegen` 스킬로 참조를 준�
 | 기본 걷기 프리셋 | 추론 없이 실제 뼈에 Blender IK로 `idle`·`walk`·`run`, 다른 클립을 보존하며 누적 |
 | 사람 동작 | `motion`: 영상(GEM-X)·문장(Kimodo)·이전 작업의 동작을 기존 리그에 새 클립으로 적용, 다른 클립 보존 |
 | Blender 스크립트 편집 | object 동작·사용자 모션·리그·가중치·재질을 새 revision에서 작성 |
+| 가벼운 복사본 | `pack-textures`: 모양·리그·동작은 그대로 두고 텍스처만 압축한 GLB를 원본 옆에 저장하고 전후 그림을 비교 |
 | 클립 병합 | 같은 모델/리그의 revision·외부 GLB 클립을 하나의 GLB로 전달 |
 | 클립 보존 비교 | `compare-animations`: 수정 대상으로 선언한 클립 외의 시간·보간·변환과 모델 데이터 비교, Blender 불필요 |
 | 용도별 품질 검토 | 선택적 `assess`: 기능·재생 명세, 루프·활동량 검사, 같은 핵심 시점의 다각도 렌더와 미검토 범위 |
