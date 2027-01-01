@@ -105,10 +105,14 @@ Make sound when it is requested. A visual-only request stays silent; the report 
 2. **Make one file per game event** so the game can trigger, vary and cut them separately. Give a repeated event, such as a three-swing combo, different takes or clearly different weights. One timed clip for everything suits only a fixed sequence such as a cutscene.
 3. **Describe what is seen:** material, weight, size, speed, distance, a clean start and how long it rings out, matched to the visible duration. Exclude voices and music unless they are wanted.
 4. **Place each file by its audible start.** Recordings often begin with a short silence, and an impact may build up before its peak. Measure both in the file, then schedule the file early enough that the sound meets the picture. Record the file, event time and offset.
-5. **Finish the file, not only the preview.** Trim, fade or level a copy, keep the original and deliver the finished file; a fade or gain that exists only in preview code is lost in the game. Deliver it as WAV with an OGG copy: importing into `game-audio` writes both, otherwise make the OGG from the WAV with FFmpeg. A web build plays the OGG; Unity and Unreal take the WAV. Leave out a take that came back nearly silent, or make it again.
+5. **Finish the file for the game.** Keep the original and apply any trim, fade or level change to a copy. Preview-only adjustments are lost on import. Deliver WAV and OGG. Importing into `game-audio` writes both, otherwise convert the WAV to OGG with FFmpeg. A web build plays the OGG. Unity and Unreal take the WAV. Exclude nearly silent takes and replace them only when authorized.
 6. **Check the mix:** the main hit stands out without covering the beats after it, overlapping cues do not clip, and tails last as long as the visible fire or debris, then end or fade naturally. Not every visual maximum needs a sound.
 
-Keep scheduled, measured and heard apart in the report. A waveform shows level and onset, not whether it sounds right. A recording of the effect with its sound can go through the [video check](../../../../docs/MOTION_REFERENCES.en.md#check-finished-motion-as-video) with audio included. Report that as the tool's account and leave the final listening to the user.
+**Listen when it changes a decision.** Use `hub-audio-understanding` for a standalone reference, a choice between takes or an unresolved question about a finished cue, such as whether the hit has the intended weight or the tail cuts off. Listen to related files together where possible. Respect sharing limits. Skip a separate listen if existing observations or the planned video check cover the same question. Use the findings to select or adjust cues within scope. They do not authorize extra takes.
+
+For timing against the picture, use the [video check](../../../../docs/MOTION_REFERENCES.en.md#check-finished-motion-as-video) with audio enabled. Apply sharing limits to the combined clip too. Measure precise offsets and levels locally.
+
+Separate scheduled cues, measurements and listening in the report. Attribute tool observations and identify unheard files or passages. If only some takes were heard, keep any recommendation based on measurements separate and leave the listening comparison open. Missing listening access need not block delivery.
 
 ## Web preview
 
