@@ -66,7 +66,7 @@ provider를 생략하면 `local`, 즉 comfy-bridge의 TRELLIS.2입니다. 이미
 
 ## 다운로드 403 / checksum mismatch
 
-GitHub API의 익명 호출 한도라면 제한이 풀린 뒤 다시 시도하거나 설치 환경에 이미 승인된 `GITHUB_TOKEN`을 사용합니다. 토큰을 로그·JSON·Git에 넣지 않습니다. CI는 읽기 전용 토큰을 release metadata 조회에 사용합니다.
+GitHub API의 익명 호출 한도라면 제한이 풀린 뒤 다시 시도하거나 설치 환경에 이미 승인된 `GITHUB_TOKEN`을 사용합니다. 토큰을 로그·JSON·Git에 넣지 않습니다.
 
 체크섬 불일치는 검증을 끄지 말고 네트워크·출처를 확인한 뒤 해당 구성 요소 다운로드를 다시 실행합니다. bootstrap은 유효한 해시의 캐시를 재사용합니다. 실패한 `.part`는 다음 다운로드에서 다시 작성됩니다. 모델 전체나 기존 에셋 폴더를 지울 필요가 없습니다.
 

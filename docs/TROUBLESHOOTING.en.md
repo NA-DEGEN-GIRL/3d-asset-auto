@@ -62,7 +62,7 @@ Omitted provider means `local`, TRELLIS.2 through comfy-bridge; provide a real `
 
 ## Download 403 or checksum mismatch
 
-For anonymous GitHub rate limits, wait for recovery or use an already authorized installation `GITHUB_TOKEN`. Keep it out of logs/requests/Git. CI uses a read-only token for release metadata.
+For anonymous GitHub rate limits, wait for recovery or use an already authorized installation `GITHUB_TOKEN`. Keep it out of logs/requests/Git.
 
 Do not disable checksum verification. Check source/network, then rerun the affected download. Valid caches are reused and failed `.part` downloads are rewritten. Do not delete model/asset directories to fix one download.
 

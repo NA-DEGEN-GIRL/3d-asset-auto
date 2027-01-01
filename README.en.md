@@ -381,7 +381,7 @@ The results below predate that, from the v0.1 implementation as of **2026-09-15*
 - Kimodo generated a real text-conditioned four-second, 120-sample motion on an RTX 5090 and applied it to the existing zombie, preserving its four clips. Despite multiview review and local corrections, hand/head contact and arm deformation remained; visual quality was recorded as failed.
 - Live Tripo single-image generation used 30 credits; segmentation used 40 and yielded 13 inspected/named regions with fused areas/open cuts. Rigging used 25 credits and walking used 10. The remote walk itself penetrated the floor, so visual gait review failed. Live `idle`/`run`, multiview generation and quality/speed comparisons against TRELLIS remain untested. See [Tripo validation](docs/TRIPO.en.md#recorded-validation).
 
-See [CI results](https://github.com/NA-DEGEN-GIRL/3d-asset-auto/actions/workflows/check.yml). Example specs are tracked; generated assets, references and local run records are not. A fresh clone has an empty library.
+The GitHub checks were removed on 2027-01-01. Run the commands in [AGENTS.md](AGENTS.md#validation-matched-to-the-change) yourself. Example specs are tracked; generated assets, references and local run records are not. A fresh clone has an empty library.
 
 ## Storage and dependencies
 
