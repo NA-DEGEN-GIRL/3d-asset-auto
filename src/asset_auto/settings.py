@@ -22,6 +22,15 @@ def resources(root):
     return load(root)
 
 
+def installed_browser():
+    """Chrome, Edge or Chromium as the system installed it. The asset tools never install one."""
+    names = ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "chrome", "msedge")
+    places = [Path(base) / name for base in map(os.environ.get, ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")) if base
+              for name in ("Google/Chrome/Application/chrome.exe", "Microsoft/Edge/Application/msedge.exe")] if os.name == "nt" else [
+        Path("/Applications") / f"{name}.app/Contents/MacOS/{name}" for name in ("Google Chrome", "Microsoft Edge", "Chromium")]
+    return next((str(path) for path in places if path.is_file()), None) or next(filter(None, map(shutil.which, names)), None)
+
+
 def executable(root, kind):
     conf = config(root)
     explicit = os.environ.get(f"ASSET_AUTO_{kind.upper()}") or conf.get(kind)
@@ -32,6 +41,11 @@ def executable(root, kind):
         if path.is_file():
             return str(path.resolve())
         raise FileNotFoundError(f"Configured {kind} does not exist: {path}")
+    if kind == "browser":
+        found = installed_browser()
+        if found:
+            return found
+        raise FileNotFoundError("No Chrome, Edge or Chromium found. Install one, or name it as \"browser\" in asset-system.local.json")
     windows = os.name == "nt"
     patterns = {
         "blender": "blender.exe" if windows else "blender",
@@ -61,7 +75,7 @@ def capabilities(root):
         "multiview_generation": False,
         "default_processing_provider": "local",
     }
-    for kind in ("blender", "trellis", "godot"):
+    for kind in ("blender", "trellis", "godot", "browser"):
         try:
             result["tools"][kind] = {"available": True, "path": executable(root, kind)}
         except FileNotFoundError as error:
