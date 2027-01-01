@@ -330,7 +330,7 @@ def test_edit_scripts_read_named_files(tmp_path, source_asset, monkeypatch):
 
 @pytest.mark.parametrize("changes", [
     {"reason": ""}, {"reason": "  "}, {"method": []}, {"method": "primitives"}, {"method": ["rule", "rule"]},
-    {"inputs": {"Wing Art": "wing.PNG"}}, {"inputs": {f"file{number}": "wing.PNG" for number in range(17)}},
+    {"inputs": {"Wing Art": "wing.PNG"}}, {"inputs": {f"file{number}": "wing.PNG" for number in range(33)}},
     {"provider": "local"}, {"source": "asset.glb"}, {"revision": "../parent"}, {"triangle_budget": 11},
 ])
 def test_build_schema_needs_a_method_a_reason_and_plain_input_names(tmp_path, changes):

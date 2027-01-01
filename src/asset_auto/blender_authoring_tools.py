@@ -8,7 +8,8 @@ from pathlib import Path
 
 import blender_character_worker as character
 import bpy
-from blender_build_tools import BuildTools
+import numpy as np
+from blender_build_tools import WEATHER, BuildTools, point_colours, shows_weather
 
 
 def action_curves(action):
@@ -83,6 +84,9 @@ def make_exportable():
         changed[obj.name] = ["hidden, left out"]
         bpy.data.objects.remove(obj, do_unlink=True)
     bpy.context.view_layer.update()
+    for obj in character.meshes():  # A weathered material reads point colours; without any, Blender would show it black.
+        if obj.data.color_attributes.get(WEATHER) is None and any(shows_weather(slot.material) for slot in obj.material_slots):
+            point_colours(obj, np.ones((len(obj.data.vertices), 3)))
     for material in {slot.material for obj in character.meshes() for slot in obj.material_slots if slot.material}:
         nodes = material.node_tree.nodes if material.use_nodes else ()
         missing = sorted({node.bl_label for node in nodes if node.bl_idname in {"ShaderNodeBump", "ShaderNodeValToRGB"}

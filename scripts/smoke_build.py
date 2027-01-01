@@ -1,4 +1,4 @@
-"""Build assets by script with real Blender: pictures, rules, clips, recovery and refusals. Synthetic fixtures, no inference."""
+"""Build assets by script with real Blender: pictures, rules, clips, recovery, refusals and a packed copy. Synthetic fixtures, no inference."""
 
 import json
 import math
@@ -160,6 +160,31 @@ SIGN = """
     for obj in (plain, seeing):
         bpy.data.objects.remove(obj)
 
+    # Plain solids as one old body, and its weather as point colours that share the material with a clean neighbour.
+    def block(name, size, at):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=at)
+        bpy.context.object.name, bpy.context.object.scale = name, size
+        return bpy.context.object
+
+    rock = context.material("rock", "#a0a0a0", image=context.tileable(np.kron(grain[:16, :16], np.ones((12, 12, 1)))))
+    grave = context.worn("grave", [block("slab", (.6, .2, 1), (-12, 0, .6)), block("plinth", (.8, .4, .2), (-12, 0, .1))], 1500,
+                         cut=[block("niche", (.3, .1, -.4), (-12, -.1, .7))], grain=.02, material=rock)
+    context.tile_uv(grave, .5)
+    assert not {"slab", "plinth", "niche"} & set(bpy.data.objects.keys()) and 1400 <= len(grave.data.polygons) <= 1500
+    mask = grave.data.color_attributes.new("mask", "BYTE_COLOR", "CORNER")
+    mask.data.foreach_set("color", [0] * 4 * len(mask.data))
+    copies = [context.mesh("slope", [(0, 0, 0), (1, 0, 0), (1, 1, 1), (0, 1, 1)], [(0, 1, 2, 3)], uv=[(0, 0), (1, 0), (1, 1), (0, 1)], material=rock)]
+    copies.append(bpy.data.objects.new("slope twin", copies[0].data))
+    bpy.context.scene.collection.objects.link(copies[1])
+    copies[0].location, copies[1].location, copies[1].scale.z = (-14, 0, 0), (-16, 0, 3), .2
+    copies[0].modifiers.new("finer", "SUBSURF").subdivision_type = "SIMPLE"
+    context.weathered([grave], moss=.5)
+    context.weathered(copies)  # Without moss, which would darken the slope that faces up.
+    assert "mask" in grave.data.color_attributes and len(copies[0].data.polygons) == 4 and len(copies[1].data.polygons) == 1
+    shade = [np.mean([point.color[0] for point in obj.data.color_attributes["Weather"].data]) for obj in copies]
+    assert shade[0] < shade[1], "The copy far above the ground stays cleaner"
+    context.mesh("clean", [(-10, 0, 0), (-9, 0, 0), (-9, 0, 1)], [(0, 1, 2)], uv=[(0, 0), (1, 0), (1, 1)], material=rock)
+
     # One clip moves an object made from a curve and a rig.
     context.new_action([handle, rig], "open")
     for frame, turn in ((0, 0), (12, 1), (24, 0)):
@@ -186,6 +211,18 @@ REFUSED = {
         obj.modifiers.new("thick", "SOLIDIFY")
     """, "before adding shape keys"),
     "invalid-faces": ("context.mesh('tile', [(0, 0, 0), (1, 0, 0), (1, 1, 0)], [(0, 1, 2), (2, 1, 0)])", "faces repeat"),
+    "open-part": ("context.worn('old', [context.mesh('tile', [(0, 0, 0), (1, 0, 0), (1, 1, 0)], [(0, 1, 2)])], 100)", "closed solid"),
+    "open-cutter": ("""
+        import bpy
+        bpy.ops.mesh.primitive_cube_add(size=1)
+        context.worn('old', [bpy.context.object], 100, cut=[context.mesh('tile', [(0, 0, 0), (1, 0, 0), (1, 1, 0)], [(0, 1, 2)])])
+    """, "closed solid"),
+    "colours-twice": ("""
+        tile = context.mesh("tile", [(0, 0, 0), (1, 0, 0), (1, 1, 0)], [(0, 1, 2)], material=context.material("stone"))
+        tile.data.materials[0].node_tree.nodes.new("ShaderNodeVertexColor").layer_name = "Color"
+        context.weathered([tile])
+    """, "point colours already"),
+    "no-material": ("context.weathered([context.mesh('tile', [(0, 0, 0), (1, 0, 0), (1, 1, 0)], [(0, 1, 2)])])", "before weathering"),
     "script-error": ("raise RuntimeError('intentional failure')", "intentional failure"),
 }
 
@@ -199,6 +236,17 @@ def png(path, rows, bits=8):
     path.write_bytes(b"\x89PNG\r\n\x1a\n" + b"".join(
         struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
         for kind, data in ((b"IHDR", head), (b"IDAT", zlib.compress(raw)), (b"IEND", b""))))
+
+
+def point_colours(path, document, index):
+    """The red, green and blue numbers of one COLOR_0 accessor, from 0 to 1."""
+    from asset_auto.texture_pack import piece, read_glb
+
+    accessor = document["accessors"][index]
+    code, full = {5121: ("B", 255), 5123: ("H", 65535), 5126: ("f", 1)}[accessor["componentType"]]
+    width = {"VEC3": 3, "VEC4": 4}[accessor["type"]]
+    values = struct.unpack_from(f"<{accessor['count'] * width}{code}", piece(*read_glb(path), accessor["bufferView"]))
+    return [value / full for start in range(0, len(values), width) for value in values[start:start + 3]]
 
 
 def verify(sandbox, revision, width):
@@ -253,6 +301,9 @@ def verify(sandbox, revision, width):
     assert all(.9 < solid(f"{name} in facets") / (4 / 3 * math.pi * .5 ** 3) < 1.05 for name in ("ball", "leaky"))
     assert all(abs(low + 4.5) < .02 and abs(high + 3.5) < .02 for low, high in reach("ball in facets")[:1])
     assert .5 < solid("cloth in facets") * 160 / 1.06 < 3 and all(abs(high - low - 1) < .02 for low, high in reach("cloth in facets")[::2])
+    # Merged without the inner walls: two boxes that overlap by nothing, less the niche, and worn by a few per cent.
+    whole = .6 * .2 + .8 * .4 * .2 - .6 * .2 * .1 - .3 * .05 * .4
+    assert .9 < solid("grave") / whole < 1.03, (solid("grave"), whole)
     plank = objects["plank"].data  # Its front runs from 4 m to 6 m along X and up to 1 m; the picture covers half a metre.
     front = [plank.uv_layers[0].data[loop].uv for face in plank.polygons if face.normal.y < -.9 for loop in face.loop_indices]
     for axis, wanted in ((0, (8, 12)), (1, (0, 2))):
@@ -272,9 +323,10 @@ def main():
     from smoke_character import document
 
     from asset_auto import authoring, settings
-    from asset_auto.models import BlenderBuildRequest, BlenderEditRequest
+    from asset_auto.models import BlenderBuildRequest, BlenderEditRequest, TexturePackRequest
     from asset_auto.pipeline import run_logged
     from asset_auto.store import Store, write_json
+    from asset_auto.texture_pack import pack, piece, read_glb
 
     sandbox = ROOT / ".work" / f"smoke-build-{uuid.uuid4().hex[:8]}"
     sandbox.mkdir(parents=True)
@@ -316,6 +368,25 @@ def main():
     assert len(colours) == len(normals) == 1 and "baseColorFactor" not in plain["pbrMetallicRoughness"]
     factor = tinted["pbrMetallicRoughness"]["baseColorFactor"]
     assert max(abs(a - b) for a, b in zip(factor, (.2159, .0513, .0144, 1), strict=True)) < 1e-3, factor
+    shades = {}
+    for name in ("grave", "clean"):
+        mesh = exported["meshes"][next(node["mesh"] for node in exported["nodes"] if node.get("name") == name)]
+        shades[name] = point_colours(folder / "asset.glb", exported, mesh["primitives"][0]["attributes"]["COLOR_0"])
+    assert min(shades["clean"]) > .999 and min(shades["grave"]) < .5 and max(shades["grave"]) > .8
+    rock = next(item for item in exported["materials"] if item["name"] == "rock")["pbrMetallicRoughness"]
+    assert "baseColorTexture" in rock and "baseColorFactor" in rock
+
+    # A lighter copy beside the finished files: other pictures, the same geometry and clips.
+    report = pack(sandbox, TexturePackRequest(asset_id="sign", revision=first["revision"], size=64))
+    (light, light_bytes), (heavy, heavy_bytes) = read_glb(folder / "packed/asset.glb"), read_glb(folder / "asset.glb")
+    assert report["bytes"] < report["bytes_before"] and all(max(item["pixels"]) <= 64 for item in report["pictures"])
+    smaller = {item["name"]: item for item in report["pictures"]}
+    assert smaller["rock colour"]["type"] == "image/jpeg" and smaller["banner colour"]["type"] == "image/png"
+    assert smaller["banner colour"]["pixels"] == [64, 64] and smaller["cubes colour"]["bytes"] == smaller["cubes colour"]["bytes_before"]
+    assert {key: light[key] for key in light if key not in ("images", "bufferViews", "buffers")} == {
+        key: heavy[key] for key in heavy if key not in ("images", "bufferViews", "buffers")}
+    assert all(piece(light, light_bytes, item["bufferView"]) == piece(heavy, heavy_bytes, item["bufferView"]) for item in heavy["accessors"])
+    assert all((folder / "packed" / f"{side}{view}.png").is_file() for side in ("before-", "") for view in report["views"])
     run_logged([settings.executable(ROOT, "blender"), "--background", "--factory-startup", "--disable-autoexec",
                 "--python-exit-code", "1", "--python", str(Path(__file__).resolve()), "--", str(sandbox), first["revision"],
                 str(width)], sandbox / "verify.log", cwd=ROOT, runtime="blender")

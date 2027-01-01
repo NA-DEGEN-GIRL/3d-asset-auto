@@ -7,9 +7,10 @@ float arrays: rows from the top, columns, RGBA from 0 to 1. Colours are as paint
 import hashlib
 import math
 
+import bmesh
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Vector, noise
 from mathutils.bvhtree import BVHTree
 from mathutils.geometry import delaunay_2d_cdt
 
@@ -213,6 +214,93 @@ def sides(filled):
             corners.append(square)
             owners.append(shown)
     return np.concatenate(corners), np.concatenate(owners)
+
+
+def settled(obj, kind=None, **values):
+    """Keep what the object's modifiers make, with one more of this kind, as the object's own mesh."""
+    if kind:
+        tool = obj.modifiers.new(kind, kind)
+        for key, value in values.items():
+            setattr(tool, key, value)
+    graph, old = bpy.context.evaluated_depsgraph_get(), obj.data
+    obj.data = bpy.data.meshes.new_from_object(obj.evaluated_get(graph), depsgraph=graph)
+    obj.modifiers.clear()
+    if not old.users:
+        bpy.data.meshes.remove(old)
+    obj.data.calc_loop_triangles()
+
+
+def solids(name, objects):
+    """Closed objects as one mesh in scene coordinates, each with its faces outwards. The objects disappear."""
+    whole, graph = bmesh.new(), bpy.context.evaluated_depsgraph_get()
+    for obj in objects:
+        mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(graph), depsgraph=graph)
+        mesh.transform(obj.matrix_world)
+        whole.from_mesh(mesh)
+        bpy.data.meshes.remove(mesh)
+    closed = all(edge.is_manifold for edge in whole.edges)
+    bmesh.ops.recalc_face_normals(whole, faces=whole.faces)
+    made = bpy.data.meshes.new(name)
+    whole.to_mesh(made)
+    whole.free()
+    if not closed or not made.polygons:
+        raise ValueError(f"{name}: every part has to be a closed solid")
+    for obj in objects:
+        bpy.data.objects.remove(obj)
+    obj = bpy.data.objects.new(name, made)
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+def places(mesh, field="co"):
+    values = np.empty(len(mesh.vertices) * 3, np.float32)
+    mesh.vertices.foreach_get(field, values)
+    return values.reshape(-1, 3)
+
+
+# Directions in which a point looks for what shades it: mostly up, some to the sides.
+AROUND = [Vector(way).normalized() for way in (
+    (0, 0, 1), (.7, 0, .7), (-.7, 0, .7), (0, .7, .7), (0, -.7, .7), (.9, .5, .3), (-.9, .5, .3), (.9, -.5, .3),
+    (-.9, -.5, .3), (.3, .95, .15), (-.3, -.95, .15), (.6, .2, .9))]
+MOSS = np.array((.36, .60, .17))
+WEATHER = "Weather"  # The colour layer of the points.
+
+
+def shows_weather(material):
+    return bool(material and material.use_nodes) and any(
+        node.bl_idname == "ShaderNodeVertexColor" and node.layer_name == WEATHER for node in material.node_tree.nodes)
+
+
+def takes_weather(material):
+    """Let the colours of the points multiply the material's own colour or picture. glTF carries that as COLOR_0."""
+    if shows_weather(material):
+        return
+    nodes, links = material.node_tree.nodes, material.node_tree.links
+    shader = next((node for node in nodes if node.type == "BSDF_PRINCIPLED"), None)
+    if shader is None:
+        raise ValueError(f"{material.name}: weathering needs a Principled BSDF material")
+    if any(node.bl_idname == "ShaderNodeVertexColor" for node in nodes):
+        raise ValueError(f"{material.name}: this material shows point colours already, and glTF carries one layer")
+    base = shader.inputs["Base Color"]
+    mix, points = nodes.new("ShaderNodeMix"), nodes.new("ShaderNodeVertexColor")
+    mix.data_type, mix.blend_type, mix.inputs[0].default_value, points.layer_name = "RGBA", "MULTIPLY", 1, WEATHER
+    if base.links:
+        links.new(base.links[0].from_socket, mix.inputs[6])
+    else:
+        mix.inputs[6].default_value = base.default_value
+    links.new(points.outputs[0], mix.inputs[7])
+    links.new(mix.outputs[2], base)
+
+
+def point_colours(obj, colours):
+    """One RGB row per point as the colour layer that weathered materials read. Other layers stay."""
+    mesh = obj.data
+    if WEATHER in mesh.color_attributes:
+        mesh.color_attributes.remove(mesh.color_attributes[WEATHER])
+    layer, corner = mesh.color_attributes.new(WEATHER, "BYTE_COLOR", "CORNER"), np.empty(len(mesh.loops), np.int32)
+    mesh.loops.foreach_get("vertex_index", corner)
+    layer.data.foreach_set("color", np.c_[np.clip(colours[corner], 0, 1), np.ones(len(corner))].astype(np.float32).ravel())
+    mesh.color_attributes.active_color = layer
 
 
 class Surface:
@@ -573,19 +661,9 @@ class BuildTools:
         made = self.mesh(name, np.concatenate([surface.at.reshape(-1, 3), inner.reshape(-1, 3)]) + size / 2,
                          [*np.arange(corners).reshape(-1, 3), *np.arange(corners, corners + len(inner) * 4).reshape(-1, 4)])
 
-        def settle(kind, **values):
-            tool = made.modifiers.new(kind, kind)
-            for key, value in values.items():
-                setattr(tool, key, value)
-            graph, old = bpy.context.evaluated_depsgraph_get(), made.data
-            made.data = bpy.data.meshes.new_from_object(made.evaluated_get(graph), depsgraph=graph)
-            made.modifiers.clear()
-            bpy.data.meshes.remove(old)
-            made.data.calc_loop_triangles()
-
-        settle("REMESH", mode="VOXEL", voxel_size=size)
+        settled(made, "REMESH", mode="VOXEL", voxel_size=size)
         made.data.transform(Matrix.Translation([-size / 2] * 3))
-        settle("DECIMATE", ratio=min(1, triangles / len(made.data.loop_triangles)), use_collapse_triangulate=True)
+        settled(made, "DECIMATE", ratio=min(1, triangles / len(made.data.loop_triangles)), use_collapse_triangulate=True)
         mesh = made.data
         mesh.name = name
         corner = np.array([mesh.vertices[index].co for face in mesh.polygons for index in face.vertices]).reshape(-1, 3, 3)
@@ -623,6 +701,99 @@ class BuildTools:
         mesh.polygons.foreach_set("material_index", np.isin(np.arange(len(uv)), special).astype(np.int32))
         mesh.polygons.foreach_set("use_smooth", [False] * len(mesh.polygons))
         return made
+
+    def worn(self, name, parts, triangles, *, cut=(), grain=.015, chip=1., rough=.006, seed=0, material=None):
+        """Simple closed solids as one old, used body: merged, with broken and rounded edges and an uneven skin.
+
+        ``parts`` and the ``cut`` solids, which are taken away, disappear. ``grain`` is the smallest step in metres; a
+        recess or a gap has to be several times as large. ``chip`` says how much of the edges is gone, ``rough`` how far
+        the skin moves in metres. The result lies in scene coordinates with its origin in the scene's.
+        """
+        bpy.context.view_layer.update()
+        made, cut = solids(name, list(parts)), [solids(f"{name}: cut {i}", [solid]) for i, solid in enumerate(cut)]
+        size = np.ptp(places(made.data), 0)
+        if grain <= 0 or np.prod(size / grain + 1) > 6e7:
+            raise ValueError(f"{name}: {max(size):.2f} m in steps of {grain} m is too fine; use a larger grain or smaller bodies")
+        settled(made, "REMESH", mode="VOXEL", voxel_size=grain)  # Merged first: a cut through overlapping solids tears.
+        for solid in cut:
+            settled(made, "BOOLEAN", operation="DIFFERENCE", object=solid, solver="EXACT")
+        for solid in cut:
+            bpy.data.objects.remove(solid)
+        if cut:
+            settled(made, "REMESH", mode="VOXEL", voxel_size=grain)
+        if not made.data.polygons:
+            raise ValueError(f"{name}: nothing is left; are the parts thicker than the grain of {grain} m?")
+        sharp, normal = places(made.data), places(made.data, "normal")
+        settled(made, "SMOOTH", factor=.5, iterations=14)
+        soft, off, result = places(made.data), Vector((7.3, 3.1, 1.7)) * (seed + 1), np.empty_like(sharp)
+        for index, point in enumerate(sharp.tolist()):
+            at = Vector(point)
+            gone = min(1, max(.12, (noise.noise(at * 6 + off) * .9 + noise.noise(at * 15 + off) * .5 + .18) * 1.9 * chip))
+            swell = noise.noise(at * 2.2 + off) * 1.3 + noise.noise(at * 11 + off) * .7
+            result[index] = sharp[index] + (soft[index] - sharp[index]) * gone + normal[index] * swell * rough
+        made.data.vertices.foreach_set("co", result.ravel())
+        made.data.update()
+        made.data.calc_loop_triangles()
+        settled(made, "DECIMATE", ratio=min(1, triangles / len(made.data.loop_triangles)), use_collapse_triangulate=True)
+        mesh = made.data
+        mesh.name = name
+        mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
+        mesh.set_sharp_from_angle(angle=math.radians(42))
+        if material:
+            mesh.materials.clear()
+            mesh.materials.append(material)
+        return made
+
+    def weathered(self, objects, *, dirt=1., moss=0., seed=0):
+        """Shade in corners, dirt near the ground and moss where rain stays, as colours of the points.
+
+        They multiply each material's colour or picture, need no picture of their own and reach every engine as glTF's
+        COLOR_0. Give all objects that touch each other in one call, standing on Z = 0. Only points carry a colour: a
+        large flat face needs some in between. Modifiers are applied first.
+        """
+        objects = list(objects)
+        bpy.context.view_layer.update()
+        at, faces = [], []
+        for obj in objects:
+            if obj.type != "MESH":
+                raise ValueError(f"{obj.name}: only a mesh can be weathered; convert a curve or a text first")
+            if not obj.material_slots or any(slot.material is None or not slot.material.use_nodes for slot in obj.material_slots):
+                raise ValueError(f"{obj.name}: give it its materials before weathering it")
+            if obj.data.shape_keys or any(tool.type == "ARMATURE" for tool in obj.modifiers):
+                raise ValueError(f"{obj.name}: weather it before adding shape keys or bones")
+            if obj.modifiers:
+                settled(obj)
+            elif obj.data.users > 1:  # Copies of one mesh stand in different places.
+                obj.data = obj.data.copy()
+            start = len(at)
+            at += [obj.matrix_world @ v.co for v in obj.data.vertices]
+            faces += [[start + i for i in face.vertices] for face in obj.data.polygons]
+        tree, off, start = BVHTree.FromPolygons(at, faces), Vector((5.1, 2.3, 1.)) * (seed + 1), 0
+        for obj in objects:
+            turn, colours = obj.matrix_world.to_3x3().inverted_safe().transposed(), np.empty((len(obj.data.vertices), 3))
+            for vertex in obj.data.vertices:
+                point, normal, hidden, seen = at[start + vertex.index], (turn @ vertex.normal).normalized(), 0., 0.
+                for way in AROUND:
+                    share = way.dot(normal)
+                    if share <= .05:
+                        continue
+                    seen += share
+                    distance = tree.ray_cast(point + normal * .006, way, .6)[3]
+                    if distance is not None:
+                        hidden += share * (1 - distance / .6)
+                    elif way.z < .2 and point.z < .25:
+                        hidden += share * .5
+                broad, fine = noise.noise(point * 1.7 + off), noise.noise(point * 6.5 + off)
+                light = 1 - .62 * min(1, hidden / max(seen, 1e-6) * 1.25)
+                low = min(1, max(0, 1 - point.z / .38) * (.6 + .5 * fine))
+                value = light * (.9 + .10 * broad + .07 * fine) * (1 - .34 * min(1, dirt) * max(0, low))
+                wet = max(0, normal.z) ** 1.5 * .85 + max(0, 1 - point.z / .5) * .55 + broad * .75 + fine * .35 - .5
+                green = moss * min(1, max(0, wet * 1.9))
+                colours[vertex.index] = value * (1 - green + MOSS * green)
+            point_colours(obj, colours)
+            start += len(obj.data.vertices)
+            for slot in obj.material_slots:
+                takes_weather(slot.material)
 
     def tile_uv(self, obj, metres):
         """Lay a repeating picture that covers ``metres`` over the object from six sides, at the same scale everywhere."""

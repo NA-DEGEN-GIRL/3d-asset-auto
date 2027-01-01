@@ -157,6 +157,11 @@ def build_server(root):
         return compare_request(root, AnimationComparisonRequest.model_validate(request))
 
     @server.tool()
+    def pack_asset_textures(request: dict) -> dict:
+        """Make a lighter delivery copy of a finished GLB: smaller, JPEG-coded pictures; the revision stays unchanged."""
+        return jobs.submit(root, "pack-textures", request)
+
+    @server.tool()
     def resume_blender_build(asset_id: str, revision: str) -> dict:
         """Resume a recorded build with its saved script, inputs and parameters."""
         return jobs.submit(root, "resume-blender-build", {"asset_id": asset_id, "revision": revision})

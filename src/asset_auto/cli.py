@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from . import jobs
-from .models import AssessmentRequest, AssetSpec, EditRequest, MotionRequest
+from .models import AssessmentRequest, AssetSpec, EditRequest, MotionRequest, TexturePackRequest
 from .pipeline import (
     edit_asset,
     generate,
@@ -59,6 +59,12 @@ def main():
         command = commands.add_parser(operation)
         command.add_argument("spec", type=Path)
         command.add_argument("--async", dest="background", action="store_true")
+    command = commands.add_parser("pack-textures", help="Make a lighter delivery copy of a finished GLB")
+    command.add_argument("asset_id")
+    command.add_argument("revision")
+    command.add_argument("--size", type=int, help="Longest side of colour and normal pictures; other data gets half")
+    command.add_argument("--quality", type=int, default=90)
+    command.add_argument("--async", dest="background", action="store_true")
     for operation in ("inspect", "godot", "review"):
         command = commands.add_parser(operation)
         command.add_argument("asset_id")
@@ -130,6 +136,11 @@ def main():
 
             request = AssessmentRequest.model_validate(read_json(args.spec))
             result = jobs.submit(root, "assess", request.model_dump()) if args.background else assess(root, request)
+        elif args.command == "pack-textures":
+            from .texture_pack import pack
+
+            request = TexturePackRequest(asset_id=args.asset_id, revision=args.revision, size=args.size, quality=args.quality)
+            result = jobs.submit(root, args.command, request.model_dump()) if args.background else pack(root, request)
         elif args.command == "tripo-balance":
             from .tripo import TripoClient
 

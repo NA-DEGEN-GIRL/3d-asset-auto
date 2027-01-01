@@ -27,6 +27,7 @@ def test_real_stdio_handshake_and_tools(tmp_path):
                 "generate_asset", "edit_asset", "asset_job_status", "tripo_plan", "tripo_balance", "resume_tripo_asset",
                 "tripo_process_plan", "process_tripo_asset", "resume_tripo_processing",
                 "process_plan", "process_asset", "prepare_local_segmentation", "resume_asset_processing",
+                "pack_asset_textures",
             } <= {t.name for t in listing.tools}
             result = await session.call_tool("asset_capabilities", {})
             assert not result.isError

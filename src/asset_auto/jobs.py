@@ -18,6 +18,7 @@ from .models import (
     MergeAnimationsRequest,
     MotionRequest,
     PostprocessRequest,
+    TexturePackRequest,
 )
 from .pipeline import (
     check_generator,
@@ -66,6 +67,9 @@ def submit(root, operation, payload):
         payload = EditRequest.model_validate(payload).model_dump()
     elif operation == "assess":
         payload = AssessmentRequest.model_validate(payload).model_dump()
+        Store(root).revision(payload["asset_id"], payload["revision"])
+    elif operation == "pack-textures":
+        payload = TexturePackRequest.model_validate(payload).model_dump()
         Store(root).revision(payload["asset_id"], payload["revision"])
     elif operation == "motion":
         payload = MotionRequest.model_validate(payload).model_dump()
@@ -182,6 +186,10 @@ def run(root: Path, job_id):
             from .assessment import assess
 
             result = assess(root, AssessmentRequest.model_validate(record["payload"]))
+        elif record["operation"] == "pack-textures":
+            from .texture_pack import pack
+
+            result = pack(root, TexturePackRequest.model_validate(record["payload"]))
         elif record["operation"] == "motion":
             from .motion import generate as generate_motion
 

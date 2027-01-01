@@ -324,7 +324,7 @@ ClipName = Annotated[str, Field(min_length=1, pattern=r"^[^\x00]+$")]
 # Files a script reads, under names of its own: artwork, height maps, generated parts. Copied and hashed with the request.
 ScriptInputs = Annotated[
     dict[Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,31}$")], Annotated[str, Field(min_length=1)]],
-    Field(default_factory=dict, max_length=16),
+    Field(default_factory=dict, max_length=32),
 ]
 BuildMethod = Literal["artwork", "relief", "rule"]
 
@@ -402,6 +402,16 @@ class MergeAnimationsRequest(StrictModel):
     on_conflict: Literal["error", "replace"] = "error"
     description: str = ""
     preview_clips: list[ClipName] | None = Field(None, min_length=1, max_length=8)
+
+
+class TexturePackRequest(StrictModel):
+    """A lighter delivery copy of a finished GLB; the revision itself stays as it is."""
+
+    asset_id: AssetId
+    revision: RevisionId
+    # Longest side of colour and normal pictures; roughness, metalness and occlusion get half. None keeps every size.
+    size: int | None = Field(None, ge=64, le=8192)
+    quality: int = Field(90, ge=50, le=100)
 
 
 class AnimationComparisonRequest(StrictModel):
