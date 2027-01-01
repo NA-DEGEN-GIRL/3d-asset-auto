@@ -29,6 +29,10 @@ flowchart TD
     C3 --> C
     C3 -- 낡은 돌, 나무 --> OLD[worn, weathered<br/>깨진 모서리, 그늘, 때, 이끼]
     OLD --> C
+    C3 -- Three.js 게임 --> TJ[JavaScript 모듈<br/>three-kit.js]
+    TJ --> TS[stage: Chrome에서 생성 모델과 한 장면에 놓고<br/>게임 카메라로 확인, GLB를 다시 읽어 비교]
+    TS -- 합격 --> K
+    TS -. 게임 중에 크기가 정해질 때 .-> TR[게임에 코드 그대로]
     B -. "Tripo로 만들어 줘" .-> T1
     B -. "직접 만들어 줘" .-> D[Blender · build.py]
     B -. "Three.js로 모델링해 줘" .-> JS[Node.js + Three.js · build.mjs]
@@ -112,6 +116,7 @@ flowchart TD
 | --- | --- |
 | [.agents/skills/3d-assets](../.agents/skills/3d-assets/SKILL.md) | 요청 해석·provider 선택·검토 절차와 실행 래퍼 |
 | [direct.py](../.agents/skills/3d-assets/scripts/direct/direct.py) · [three_export.mjs](../.agents/skills/3d-assets/scripts/direct/three_export.mjs) · [check.py](../.agents/skills/3d-assets/scripts/direct/check.py) | 직접 모델링 회차 관리, Three.js 내보내기, 두 방식의 공통 GLB 검사와 렌더 |
+| [stage.py](../.agents/skills/3d-assets/scripts/three/stage.py) · [stage.mjs](../.agents/skills/3d-assets/scripts/three/stage.mjs) · [three-kit.js](../.agents/skills/3d-assets/scripts/three/three-kit.js) | Three.js 게임용 소품: 설치된 Chrome·Edge로 그림·수치·GLB 저장, 낡은 돌을 만드는 함수 |
 | [models.py](../src/asset_auto/models.py) | 입력 스키마·필드 제한·추가 필드 거절 |
 | [cli.py](../src/asset_auto/cli.py), [mcp_server.py](../src/asset_auto/mcp_server.py) | CLI·선택적 stdio MCP 진입점 |
 | [jobs.py](../src/asset_auto/jobs.py) | 작업 제출, 별도 프로세스, 상태·로그 기록 |

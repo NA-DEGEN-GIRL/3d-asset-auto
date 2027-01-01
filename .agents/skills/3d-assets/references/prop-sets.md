@@ -41,6 +41,8 @@ resources --runtime blender --exec -- <blender> -b --factory-startup --disable-a
 
 ## Build walls, fences and steps
 
+For a Three.js game write these pieces as [a JavaScript module](threejs-games.md) instead; planning, choosing and judging stay as they are here.
+
 One `blender-build` script with `method: "rule"` makes these pieces and can gather the whole set: generated pieces and scans go in as `inputs` (`.assets/ID/REVISION/asset.glb`), `context.model` loads them, and the script only places them. Add up the triangles first and set `triangle_budget` for everything together; the default is 40,000. Up to 32 input files fit; where a picture is missing, `context.normals` makes the normal map from the colour picture.
 
 [`context.worn` and `context.weathered`](code-built.md#write-it-and-run-it) turn plain solids into old things. Always in this order: build the piece in the middle of the scene on Z = 0, `worn`, `tile_uv`, details, `weathered`, and only then move it to its place.
@@ -128,12 +130,13 @@ rock.location.x = -1.7
 - **Grain:** .012 to .02 metres suits pieces of one to two metres. A recess or a gap must be at least three times as large, or it closes.
 - **Thin metal** such as bars and chains stays out of `worn`; weather it with the piece it belongs to.
 - **Ends that must meet** lose their exact shape in `worn`. Let such pieces overlap a little or end in a post, and place two in a row to check.
+- **Where two kinds meet,** only one of them has the post. An iron post inside a stone pier pokes out of its top, so let the rails run into the stone.
 - **Variants** come from other numbers and another `seed`. Two or three sections hide the repetition in a long wall.
 - **Broken pieces** need a slanted `cut`, a higher `chip` and the lost stones lying beside them.
 
 ## Judge the set as one picture
 
-Separate pictures of each piece hide what matters. Put all pieces, the scans and the main piece into one scene at the spacing of the game and render it far and near, with a script of your own through the [guarded launcher](runtime.md). That scene is a check, not part of the delivery.
+Separate pictures of each piece hide what matters. Put all pieces, the scans and the main piece into one scene at the spacing of the game and render it far and near, with a script of your own through the [guarded launcher](runtime.md) or, for a Three.js game, with [the stage](threejs-games.md#look-at-it-in-threejs). That scene is a check, not part of the delivery.
 
 - **Does one piece fall out** by colour, brightness, sharpness or cleanness? Correct its tint or its weathering, not the whole set. Code-built stone easily comes out plainer and cleaner than the generated pieces beside it.
 - **Do sizes agree** with a person, a door, the main piece?

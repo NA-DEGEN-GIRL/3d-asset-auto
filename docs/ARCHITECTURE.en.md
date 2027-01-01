@@ -29,6 +29,10 @@ flowchart TD
     C3 --> C
     C3 -- old stone and timber --> OLD[worn, weathered<br/>broken edges, shade, dirt, moss]
     OLD --> C
+    C3 -- Three.js game --> TJ[JavaScript module<br/>three-kit.js]
+    TJ --> TS[stage: one scene with the generated models in Chrome,<br/>seen through the game's camera, GLB loaded again and compared]
+    TS -- accepted --> K
+    TS -. size settled during play .-> TR[The code itself in the game]
     B -. "make it with Tripo" .-> T1
     B -. "build it directly" .-> D[Blender · build.py]
     B -. "model it with Three.js" .-> JS[Node.js + Three.js · build.mjs]
@@ -112,6 +116,7 @@ Each round imports the exported GLB into Blender for comparison through the same
 | --- | --- |
 | [Skill](../.agents/skills/3d-assets/SKILL.md) | Intent, provider choice, review and shared-runtime wrapper |
 | [direct.py](../.agents/skills/3d-assets/scripts/direct/direct.py) · [three_export.mjs](../.agents/skills/3d-assets/scripts/direct/three_export.mjs) · [check.py](../.agents/skills/3d-assets/scripts/direct/check.py) | Direct modelling rounds, Three.js export, GLB checks and renders for both tools |
+| [stage.py](../.agents/skills/3d-assets/scripts/three/stage.py) · [stage.mjs](../.agents/skills/3d-assets/scripts/three/stage.mjs) · [three-kit.js](../.agents/skills/3d-assets/scripts/three/three-kit.js) | Props for a Three.js game: pictures, measurements and GLB through an installed Chrome or Edge; functions for old stone |
 | [models.py](../src/asset_auto/models.py) | Validated requests, field bounds and rejection of extra fields |
 | [cli.py](../src/asset_auto/cli.py), [mcp_server.py](../src/asset_auto/mcp_server.py) | CLI and optional stdio MCP |
 | [jobs.py](../src/asset_auto/jobs.py) | Submission, worker process, status and logs |

@@ -11,6 +11,7 @@ Install one shared runtime checkout, then point the agent skill or an optional M
 | Explicit Tripo-only | Python environment, Blender, Tripo API credentials and credits | Paid cloud generation → local Blender processing; no `comfy-bridge` needed |
 | Godot adapter | Godot binary | Import checks when relevant to the destination project |
 | Direct modelling in Three.js, on request | Blender, Node.js 22+ with `zlib.crc32` and `npm --prefix web ci` | [Author a new model in JavaScript](.agents/skills/3d-assets/references/direct-modelling.md#author-in-threejs) and compare the GLB in Blender without building the viewer |
+| Props for a Three.js game | Node.js 22+, an installed Chrome, Edge or Chromium, and Three.js from the game or `npm --prefix web ci` | [Walls, fences and steps in JavaScript](.agents/skills/3d-assets/references/threejs-games.md), looked at in Three.js without a window or GPU |
 | Interactive viewer | Node.js/npm and web bundle | A user-requested interactive preview or browser check |
 | MCP addition | Python `mcp` extra and client configuration | The same runtime operations through stdio tools |
 

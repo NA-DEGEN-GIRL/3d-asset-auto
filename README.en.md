@@ -6,7 +6,9 @@ Local tools for asking an LLM to generate, edit and review 3D assets. The defaul
 
 **For a new model the agent first chooses the way that suits each part.** Forms that the eye judges, such as characters, statues and furniture, are generated with TRELLIS.2, and so is anything in doubt. Parts whose drawing is their look (wings, banners), whose form a picture states (emblems, pixel art) or that numbers settle (modular walls, voxels) are made by code. Props that fill one place, such as a graveyard or a camp, are planned together as a set. Say “by code” or “generate it” and that is followed. See [what is made by code](.agents/skills/3d-assets/references/user-guide.en.md#what-is-made-by-code).
 
-**“Build the gate directly” selects Blender. “Build the gate directly in Three.js” selects [Three.js modelling](.agents/skills/3d-assets/references/direct-modelling.md#author-in-threejs).** Three.js authoring supports new static models. “A gate for Three.js” specifies the destination only. “Show it on the web” requests a preview.
+**“Build the gate directly” selects Blender. “Build the gate directly in Three.js” selects [Three.js modelling](.agents/skills/3d-assets/references/direct-modelling.md#author-in-threejs).** Three.js authoring supports new static models. For such a model “a gate for Three.js” alone still means Blender, and “show it on the web” requests a preview.
+
+**In a Three.js game, props that numbers settle, such as walls, fences and steps, are made in JavaScript instead of Blender.** They are checked in Chrome through the game's own camera and light and delivered as GLB, so that another engine can use them too. When the size is settled during play, such as a wall the player draws, the code itself goes into the game. Gravestones and characters are generated as before. [Props for a Three.js game](.agents/skills/3d-assets/references/user-guide.en.md#in-a-threejs-game)
 
 **Tripo is a paid alternative only when the user explicitly selects Tripo/Tripo3D.** A configured key, missing GPU or failed local inference does not select it automatically. A failed generation is not replaced with Blender primitives that resemble the reference either. Supplied meshes and existing revisions can be edited without generating a new mesh.
 
@@ -102,7 +104,8 @@ Request
  ├─ a drawing on something thin ──── code, artwork: laid on a bent surface (wings, banners, capes)
  ├─ a picture that states the form ─ code, relief: from outline, pixels or heights (emblems, pixel art)
  ├─ sizes, grid, repetition ──────── code, rule: computed from numbers (modular walls, voxel chests, gems)
- │   └ old stone and timber ──────── broken edges, with shade, dirt and moss
+ │   ├ old stone and timber ──────── broken edges, with shade, dirt and moss
+ │   └ Three.js game ─────────────── JavaScript instead of Blender, delivered as GLB; live code when play settles the size
  │
  │  Ways taken only when you say so
  ├─ "with Tripo" ─────────────────── Tripo API: generation (paid, default H3.5 / "with H3.1")
@@ -151,6 +154,7 @@ Request
  ├─ hair on request ──────────────── AnyHair (not through the bridge) → wind video / Unreal file
  │
  ├─ check a prop set ─────────────── all pieces in one scene, seen from the game's distance
+ │   └ Three.js game ─────────────── in Chrome through the game's camera; the exported GLB is loaded again and compared
  │
  └─ accepted ─────────────────────── GLB delivery
      └ "make the file smaller" ───── pack-textures: a copy beside the original with only its textures compressed
@@ -166,6 +170,7 @@ Request
 | New model | TRELLIS.2, about 30,000 triangles, 1024 texture (2048 with several views). The agent raises it to 2048 for faces and small patterns | “with Pixal3D”, “10,000 triangles”, “maximum quality” |
 | New model, Tripo | H3.5 with texture and PBR, at most 40,000 triangles. **Estimated 40 credits** | “with H3.1” (estimated 30 credits) |
 | Background prop set | Props asked for one place are planned as a set. Things people look at are generated, pieces that must meet are code | “make the gravestones by code too”, “generate the wall as well” |
+| Walls, fences and steps in a Three.js game | Made in JavaScript, delivered as GLB, checked in Chrome | “make it in Blender”, “build it inside the running game” |
 | Fixing a generated model | Only what fails the requested use, in one small repair. Face, proportions and textures stay, and flaws are reported | “as generated”, “fix whatever is wrong”, “refine it” |
 | Direct modelling | Blender, at most 6 rounds, ending earlier when no visible fault is left | “build it in Three.js”, “run all 3 rounds”, “until it meets the criteria” |
 | Existing file | Limit of 40,000 triangles. Above it a plain model is reduced; a rigged or animated one is left alone and the import stops with a message | “keep the source density”, “up to 100,000 triangles” |
@@ -315,6 +320,7 @@ To delegate installation, provide the repository URL and ask:
 | Explicit Tripo generation | One image or 2–4 named views including the front; paid standard PBR generation |
 | Parts made by code | Chosen by the agent per part, or on “by code”. Moving surfaces that carry a drawing, solids from a picture's outline, pixels or heights, and geometry computed from sizes and rules. Can also turn a generated model into voxel or faceted style; [method and examples](.agents/skills/3d-assets/references/code-built.md) |
 | Background prop sets | Props for one place planned together: things people look at are generated, walls, fences and steps that must meet come from code with shared materials, common rocks and stumps also from free scans; [method and test](.agents/skills/3d-assets/references/prop-sets.md) |
+| Props for a Three.js game | Walls, fences and steps in JavaScript, seen in Chrome together with generated models and saved as GLB; [guide and test](.agents/skills/3d-assets/references/threejs-games.md) |
 | Direct modelling (on request) | Build a new model with Blender or explicitly request Three.js. Refining an existing model uses Blender. Compare each round’s GLB through the same camera and keep the chosen script and `params.json` with the model. [Round limits and authoring](.agents/skills/3d-assets/references/direct-modelling.md) |
 | Import | GLB/Blend; `character` preserves rigs/clips, `animated` preserves unrigged object/morph clips |
 | Static edits | Named-object rename, size, position, material, normals and small-gap welding |
@@ -410,7 +416,7 @@ Core pins are in [bootstrap.py](scripts/bootstrap.py). Installed hashes/provenan
 - [Tripo](https://developers.tripo3d.ai/en/docs): explicitly selected paid cloud generation.
 - [SkinTokens](https://github.com/VAST-AI-Research/SkinTokens), [GeoSAM2](https://github.com/VAST-AI-Research/GeoSAM2): rigging and segmentation (comfy-bridge).
 - [GEM-X](https://github.com/NVlabs/GEM-X), [Kimodo](https://github.com/nv-tlabs/kimodo): human motion from video or text (comfy-bridge).
-- [Godot](https://godotengine.org/) provides optional engine checks. [Three.js](https://threejs.org/) supports direct modelling and web previews on request.
+- [Godot](https://godotengine.org/) provides optional engine checks. [Three.js](https://threejs.org/) supports props for Three.js games, and direct modelling and web previews on request.
 
 Tools, model weights and components such as DINOv3/BiRefNet have their own terms. This repository does not redistribute binaries or model weights.
 

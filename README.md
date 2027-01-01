@@ -6,7 +6,9 @@ LLM에게 3D 소품의 생성·수정·검토를 요청할 수 있는 로컬 도
 
 **새 모델은 부위마다 맞는 방식을 LLM이 먼저 고릅니다.** 캐릭터·석상·가구처럼 눈으로 보고 판단하는 형태는 TRELLIS.2로 생성하고, 애매할 때도 생성합니다. 날개나 깃발처럼 그림이 곧 겉모습인 것, 문장이나 픽셀 아트처럼 그림이 형태를 정하는 것, 모듈 벽이나 복셀처럼 수치가 정하는 것은 코드로 만듭니다. 묘지나 야영지처럼 한 장소를 채우는 소품은 세트로 함께 계획합니다. “코드로”, “생성으로”라고 말하면 그대로 따릅니다. [무엇을 코드로 만드나](.agents/skills/3d-assets/references/user-guide.md#코드로-만드는-것)
 
-**“철문을 직접 만들어 줘”라고 하면 Blender로, “철문을 Three.js 코드로 직접 만들어 줘”라고 하면 [Three.js로 모델링](.agents/skills/3d-assets/references/direct-modelling.md#author-in-threejs)합니다.** Three.js 제작은 새 정적 모델에 쓸 수 있습니다. “Three.js에서 쓸 철문”은 사용처만 지정하며, “웹에서 보여 줘”는 미리보기 요청입니다.
+**“철문을 직접 만들어 줘”라고 하면 Blender로, “철문을 Three.js 코드로 직접 만들어 줘”라고 하면 [Three.js로 모델링](.agents/skills/3d-assets/references/direct-modelling.md#author-in-threejs)합니다.** Three.js 제작은 새 정적 모델에 쓸 수 있습니다. 이런 모델은 “Three.js에서 쓸 철문”이라고만 하면 Blender로 만들며, “웹에서 보여 줘”는 미리보기 요청입니다.
+
+**Three.js 게임이라면 담, 울타리, 계단처럼 수치로 정해지는 소품은 Blender 대신 JavaScript로 만듭니다.** 게임의 카메라와 조명으로 Chrome에서 확인하고, 다른 엔진에서도 쓸 수 있게 GLB로 드립니다. 플레이어가 담 길이를 정하는 것처럼 게임 중에 크기가 바뀌면 코드 그대로 넣습니다. 묘비나 캐릭터는 지금처럼 생성합니다. [Three.js 게임용 소품](.agents/skills/3d-assets/references/user-guide.md#threejs-게임이라면)
 
 **사용자가 “Tripo3D로 만들어 줘”라고 명시한 경우에는 유료 Tripo API를 선택**할 수 있습니다. API 키가 있거나 로컬 추론이 실패했다는 이유로 자동 전환하지 않습니다. 생성이 실패했다고 Blender 도형을 비슷하게 조립해 대신하지도 않습니다. 기존 모델의 가져오기·부분 수정은 재생성 없이 처리합니다.
 
@@ -102,7 +104,8 @@ LLM은 제공된 이미지를 쓰거나 `hub-imagegen` 스킬로 참조를 준�
  ├─ 얇은 것에 그린 그림 ─── 코드, 원화: 그림을 휘어진 면에 입힘 (날개, 깃발, 망토)
  ├─ 형태가 드러난 그림 ──── 코드, 입체: 외곽선·픽셀·높이로 계산 (문장, 픽셀 아트)
  ├─ 크기, 격자, 반복 ────── 코드, 규칙: 수치로 계산 (모듈 벽, 복셀 상자, 보석)
- │   └ 낡은 돌, 나무 ────── 모서리를 깨고 그늘, 때, 이끼를 입힘
+ │   ├ 낡은 돌, 나무 ────── 모서리를 깨고 그늘, 때, 이끼를 입힘
+ │   └ Three.js 게임 ────── Blender 대신 JavaScript로 만들어 GLB로 전달. 길이가 게임 중에 정해지면 코드 그대로
  │
  │  말했을 때만 가는 방식
  ├─ "Tripo로" ───────────── Tripo API: 모델 생성 (유료, 기본 H3.5 / "H3.1로")
@@ -151,6 +154,7 @@ LLM은 제공된 이미지를 쓰거나 `hub-imagegen` 스킬로 참조를 준�
  ├─ 머리카락 요청 ───────── AnyHair (bridge를 거치지 않음) → 바람 영상 / 언리얼용 파일
  │
  ├─ 소품 세트 확인 ──────── 모든 조각을 한 장면에 놓고 게임 거리에서 함께 봄
+ │   └ Three.js 게임 ────── 게임의 카메라로 Chrome에서 확인하고, 뽑은 GLB를 다시 읽어 원본과 비교
  │
  └─ 합격 ────────────────── GLB 전달
      └ "용량을 줄여 줘" ─── pack-textures: 텍스처만 압축한 복사본을 원본 옆에 추가
@@ -166,6 +170,7 @@ LLM은 제공된 이미지를 쓰거나 `hub-imagegen` 스킬로 참조를 준�
 | 새 모델 | TRELLIS.2, 약 30,000 삼각형, 텍스처 1024(여러 방향 이미지는 2048). 얼굴이나 작은 무늬가 있으면 LLM이 2048로 올림 | “Pixal3D로”, “1만 삼각형으로”, “최대 품질로” |
 | 새 모델, Tripo | H3.5, 텍스처와 PBR 포함, 최대 40,000 삼각형. **예상 40크레딧** | “H3.1로”(예상 30크레딧) |
 | 배경 소품 세트 | 한 장소를 채울 소품을 요청하면 세트로 계획. 눈에 띄는 것은 생성, 이어지는 것은 코드 | “묘비도 코드로 만들어 줘”, “담도 생성으로” |
+| Three.js 게임의 담·울타리·계단 | JavaScript로 만들어 GLB로 전달, Chrome에서 확인 | “Blender로 만들어 줘”, “게임 안에서 바로 만들어지게 해 줘” |
 | 생성된 모델 고치기 | 요청한 용도에 문제가 되는 것만 작게 한 번. 얼굴·비율·질감은 두고 결함을 알려 줌 | “생성된 그대로”, “문제는 알아서 보완해 줘”, “다듬어 줘” |
 | 직접 모델링 | Blender로 최대 6회. 눈에 띄는 결함이 없으면 먼저 끝냄 | “Three.js 코드로 직접 만들어 줘”, “3회 모두 진행해 줘”, “기준을 채울 때까지” |
 | 기존 파일 | 한도 40,000 삼각형. 넘으면 일반 모델은 줄이고, 리그나 동작이 있는 모델은 줄이지 않고 멈춰서 알림 | “원본 밀도로”, “10만 삼각형까지” |
@@ -315,6 +320,7 @@ LLM은 제공된 이미지를 쓰거나 `hub-imagegen` 스킬로 참조를 준�
 | Tripo API (명시적 선택) | 단일 이미지 또는 정면 포함 2–4방향 참조, 유료 표준 PBR 모델 생성 |
 | 코드로 만드는 부위 | LLM이 부위마다 고르거나 “코드로”라고 할 때. 원화를 입힌 움직이는 면, 그림의 외곽선·픽셀·높이로 만든 입체, 크기와 규칙으로 계산한 형태. 생성한 모델을 복셀이나 각진 면 스타일로 바꾸기도 가능; [방법과 예시](.agents/skills/3d-assets/references/code-built.md) |
 | 배경 소품 세트 | 한 장소의 소품을 함께 계획. 눈에 띄는 소품은 생성으로, 이어져야 하는 담·울타리·계단은 코드와 공용 재질로, 흔한 바위·나무는 무료 스캔도 사용; [방법과 실험](.agents/skills/3d-assets/references/prop-sets.md) |
+| Three.js 게임용 소품 | 담·울타리·계단을 JavaScript로 만들고, 생성한 모델과 함께 Chrome에서 확인한 뒤 GLB로 저장; [만드는 법과 시험](.agents/skills/3d-assets/references/threejs-games.md) |
 | 직접 모델링 (요청 시) | 새 모델은 Blender 또는 명시한 Three.js로 제작. 기존 모델을 다듬을 때는 Blender 사용. 같은 카메라에서 회차별 GLB를 비교하고 선택한 모델의 스크립트와 `params.json`을 함께 보존. [회차 설정과 제작 방법](.agents/skills/3d-assets/references/direct-modelling.md) |
 | 가져오기 | `.glb`, `.blend`; `character`로 리그·클립 보존, `animated`로 리그 없는 object/morph 동작 보존 |
 | 부분 수정 | 정적 메시의 실제 부품 이름 기준 이름·크기·위치·재질·노멀·작은 간격 용접 |
@@ -418,7 +424,7 @@ GitHub 자동 검사는 2027-01-01에 없앴습니다. 검사 명령은 [AGENTS.
 - [Tripo API](https://developers.tripo3d.ai/en/docs): 명시적으로 선택하는 유료 클라우드 생성.
 - [SkinTokens](https://github.com/VAST-AI-Research/SkinTokens) / [GeoSAM2](https://github.com/VAST-AI-Research/GeoSAM2): 리깅·부품 분리 (comfy-bridge).
 - [GEM-X](https://github.com/NVlabs/GEM-X) / [Kimodo](https://github.com/nv-tlabs/kimodo): 영상·문장으로 사람 동작 생성 (comfy-bridge).
-- [Godot](https://godotengine.org/)는 엔진 검사에, [Three.js](https://threejs.org/)는 요청한 직접 모델링과 웹 미리보기에 사용합니다.
+- [Godot](https://godotengine.org/)는 엔진 검사에, [Three.js](https://threejs.org/)는 Three.js 게임용 소품, 요청한 직접 모델링과 웹 미리보기에 사용합니다.
 
 도구·모델 가중치와 DINOv3/BiRefNet 같은 구성 요소의 라이선스는 각각 확인해야 합니다. 이 저장소는 실행 파일이나 모델 가중치를 재배포하지 않습니다.
 

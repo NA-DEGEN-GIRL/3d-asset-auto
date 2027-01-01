@@ -36,7 +36,7 @@ These are **supported capabilities**, not a claim that everything is installed o
 - Editing existing models does not require regeneration. Static props stay unrigged.
 - Eyes, teeth, hands, blurred skin and faceted outlines of a finished model can be refined with the same comparison. Every round is compared with the model before the changes, and the original stays when nothing got better. If the pose or proportions are wrong, generating again is better. Rig after refining.
 - Direct modelling takes longer than generation and uses many tokens. For furry animals, generation is recommended first. The comparison and round settings are in [direct modelling](direct-modelling.md).
-- **“Build it with Three.js code”** selects [Three.js authoring](direct-modelling.md#author-in-threejs) for a new static model. You get the GLB, `build.mjs` and its parameters. Blender opens the exported GLB for inspection. “For Three.js” only specifies the destination. A web preview needs its own request. Refinement of existing models uses Blender.
+- **“Build it with Three.js code”** selects [Three.js authoring](direct-modelling.md#author-in-threejs) for a new static model that is shaped by eye; walls and steps follow [the way below](#in-a-threejs-game). You get the GLB, `build.mjs` and its parameters. Blender opens the exported GLB for inspection. “For Three.js” only specifies the destination. A web preview needs its own request. Refinement of existing models uses Blender.
 - Default inspection uses local renders. Add **“show it on the web”** when you want an app. Setup, inference and numerical checks are separate from actual quality approval.
 - An explicit Tripo request covers one standard generation per asset. Estimates: generation 40 credits (30 with the earlier H3.1), rig 25, one motion 10, segmentation 40, texture 10–20; one credit is $0.01. The default `max_credits: 100` is a **local estimate guard**, not a server spending cap or permission for unlimited retries. Reference images are uploaded to Tripo. See [costs, credentials and recovery](../../../../docs/TRIPO.en.md).
 - GPU selection, CPU threads and parallel Blender jobs follow the execution host's **private resource policy**. Busy selected resources cause waiting, not an automatic switch to another GPU. See [resource settings](../../../../docs/RESOURCES.en.md).
@@ -61,6 +61,17 @@ For a new model the agent looks at **what decides the form** of each part and ch
 - **“Build it directly” means something else**: [direct modelling](direct-modelling.md), corrected round by round against a reference picture.
 
 The script and its input files are kept with the asset, so that it can be made again with other numbers or another picture. The method and example code are in [parts made by code](code-built.md).
+
+## In a Three.js game
+
+When a game is built for Three.js from the start, **props that numbers settle, such as walls, fences and steps, are made in JavaScript without going through Blender.** This applies when you say “it is for our Three.js game” or the agent works in that game's folder.
+
+- **They are checked in Three.js.** The pieces stand in one scene with generated gravestones or characters and are seen through the game's camera. An installed Chrome or Edge is used without a window and without the GPU.
+- **A GLB is the default delivery.** The game loads it at once, and it can move to another engine later. The code stays with it.
+- **When play settles the size,** the code itself goes into the game. Say, for example, “a wall should appear as long as the line the player draws.”
+- Gravestones, statues, barrels and characters are still generated. Repair, rigging, motion and complicated models built by hand stay in Blender. Say “in Blender” and a wall is made there too.
+
+The method and a test are in [props for a Three.js game](threejs-games.md).
 
 ## Background prop sets
 
@@ -102,6 +113,8 @@ This covers only the look of a generated model. Requested rigs and motion are ma
 > `$3d-assets` Make a stone wall set for a dungeon: a straight 2 m piece, a corner and a doorway that fit together exactly.
 
 > `$3d-assets` Make a set of background props for a foggy graveyard: four kinds of gravestone, a fence, an iron gate and a lantern.
+
+> `$3d-assets` Make a stone wall and stone steps for the Three.js game in this folder. The wall comes in 2 m and 4 m sections that join.
 
 > `$3d-assets` Make this chest GLB small enough for the web and show me the difference in quality.
 

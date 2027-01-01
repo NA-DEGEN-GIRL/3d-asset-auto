@@ -19,6 +19,7 @@ Cases that are easy to get wrong:
 - **A thing with an ornament:** the round shield with its grip is generated, together with a sculpted dragon on it. A flat crest with a clear outline can be a relief.
 - **A ruined or carved piece that must fit a grid:** the piece follows the rule, rubble and figures on it are generated and placed by the script.
 - **Wings are artwork,** feathered ones too: the drawing is what one sees, layers can move apart, and membranes or glowing feathers need thin sheets. Give them depth through the bend, a second layer or single bent feathers. Generated wings have more relief but not your drawing; they are the alternative when the user wants thick plumage or the sheets disappoint.
+- **A rule piece for a Three.js game** becomes [a JavaScript module](threejs-games.md) instead of a Blender script.
 - **Several props for one place,** such as walls, fences and steps: read [background prop sets](prop-sets.md) before building the first one.
 - **A coloured drawing to be raised:** outline and holes are stated, heights are not. Give it one even thickness, or a few steps that you name in the report. Ask when exact heights matter.
 
