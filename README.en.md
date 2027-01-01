@@ -47,17 +47,19 @@ In the charts below, saying the words in quotes takes that path. Otherwise the p
  ├─ game-audio ──────────────────── game-audio-auto
  │
  │  Where the skills send work
- ├─ comfy-bridge ────────────────── AI models on your own GPU server, used by 3d-assets
+ ├─ comfy-bridge ────────────────── AI models on your own GPU server, used by 3d-assets and game-audio
  │   └ SSH or same machine ──────── Comfy3D gateway → ComfyUI
  │       ├ model generation ─────── TRELLIS.2, Pixal3D
  │       ├ rigging ──────────────── SkinTokens
  │       ├ part split ───────────── GeoSAM2, split by shape
- │       └ human motion ─────────── GEM-X, Kimodo, transitions
+ │       ├ human motion ─────────── GEM-X, Kimodo, transitions
+ │       └ voices, on request ───── ZONOS3-Small
  │
  ├─ AI Account Hub ──────────────── outside AI services on your accounts, shared by all three skills
  │   ├ ★ hub-imagegen ───────────── make or edit images: OpenAI, Gemini
  │   ├ ★ hub-videogen ───────────── make reference video: Muse, Grok
  │   ├ ★ hub-video-understanding ── analyze video: GPT
+ │   ├ ★ hub-audio-understanding ── listen and compare (GPT by default, Gemini on request)
  │   └ ★ hub-soundgen ───────────── effects, ambience, instrumentals: OpenAI Sound
  │
  ├─ direct API calls ────────────── game-audio: ElevenLabs, Gemini TTS / 3d-assets: "with Tripo"
@@ -70,10 +72,10 @@ In the charts below, saying the words in quotes takes that path. Otherwise the p
 | --- | --- | --- |
 | **3d-asset-auto** (this repository) | The `3d-assets` and `game-vfx` skills and the Blender runtime | |
 | [game-audio-auto](https://github.com/NA-DEGEN-GIRL/game-audio-auto) | The `game-audio` skill, voices and songs, sound editing | Effects, ambience and instrumentals can still be made with `hub-soundgen` alone |
-| [comfy-bridge](https://github.com/NA-DEGEN-GIRL/comfy-bridge) | Sends model generation, rigging, part splitting and human motion to your GPU server and collects the results | These four cannot run as local AI jobs. Parts made by code, imports, Blender editing and “with Tripo” still work |
-| [ai-account-hub](https://github.com/NA-DEGEN-GIRL/ai-account-hub) | The four ★ skills and the connection to several AI accounts | Use the session's own image, video and sound tools, or supply the material |
+| [comfy-bridge](https://github.com/NA-DEGEN-GIRL/comfy-bridge) | Sends model generation, rigging, part splitting, human motion and local voices to your GPU server and collects the results | These five cannot run as local AI jobs. Parts made by code, imports, Blender editing, “with Tripo” and ElevenLabs or Gemini voices still work |
+| [ai-account-hub](https://github.com/NA-DEGEN-GIRL/ai-account-hub) | The ★ skills above and the connection to several AI accounts | Use the session's own image, video and sound tools, or supply the material |
 
-The `comfy-bridge` repository contains only the program that sends jobs. **You need to provide a compatible Comfy3D gateway and the AI models yourself**; a stock ComfyUI does not connect as it is. The requirements are in the [comfy-bridge guide](https://github.com/NA-DEGEN-GIRL/comfy-bridge#readme).
+The `comfy-bridge` repository contains only the program that sends jobs. **You need to provide a compatible Comfy3D gateway and the AI models yourself**; a stock ComfyUI does not connect as it is. The requirements are in the [comfy-bridge guide](https://github.com/NA-DEGEN-GIRL/comfy-bridge#readme). Local voices need 1.17.0 or later. As of 2027-01-01 the published version is 1.13.0, so they are not available from it yet; the other four work with 1.13.0.
 
 ### 3D models: `3d-assets`
 
@@ -200,7 +202,8 @@ Request
  │   ├ effects, ambience ──────────── ★ hub-soundgen (default): one file per event
  │   ├ speech, "with ElevenLabs" ──── game-audio
  │   ├ "you choose the sound tool" ── the agent picks a tool for each sound
- │   └ placement ──────────────────── first sound and peak are measured → checked again with sound ↩
+ │   ├ take selection and impact ──── listen with ★ hub-audio-understanding when needed
+ │   └ picture sync ───────────────── measure onset and peak → check video with audio enabled ↩
  └─ accepted ──────────────────────── effect files and sources, event times, sound
 ```
 
@@ -218,10 +221,11 @@ Request
  ├─ effects, ambience ─────────────── ★ hub-soundgen (default) / "with ElevenLabs"
  ├─ instrumental music ────────────── ★ hub-soundgen (default, up to 180 s) / "with ElevenLabs"
  ├─ song with lyrics ──────────────── ElevenLabs Music (default): your lyrics as given, or written by the agent
- ├─ speech, narration ─────────────── ElevenLabs v4 (default) / "with Gemini"
+ ├─ speech, narration ─────────────── ElevenLabs v4 (default) / "with Gemini" / "with the local model"
  │   ├ a named character ──────────── 3 voice candidates from a description → one is stored and reused
  │   ├ passers-by, narration ──────── a native speaker from the public voice library
- │   └ shouting, strong emotion ───── settle who hears it and when → 3 takes, one delivered
+ │   ├ shouting, strong emotion ───── settle who hears it and when → 3 takes, faulty ones dropped, one delivered
+ │   └ "with the local model" ─────── comfy-bridge → ZONOS3 on your GPU server. For minor parts; a dialect needs a recording that speaks it
  │
  │  Words that change how the tool is chosen
  ├─ "you choose" ──────────────────── the agent picks for each sound → says what it used and why
@@ -233,7 +237,15 @@ Request
 [Edit] trim · level · fade · loop → save a new version, keep the original   ◀── ↩ returns here
  │
  ▼
-[Review] measurements + listening where the session can hear
+[Review] measurements → every take is heard before delivery
+ │
+ ├─ the session can hear files ────── it listens itself
+ ├─ it cannot ─────────────────────── ★ hub-audio-understanding: a listening AI takes several files in one call
+ │   ├ speech ─────────────────────── feeling without the script → compared with the script → doubtful words again
+ │   ├ effects ────────────────────── what it sounds like, cuts and stray noise, missing stages
+ │   └ ambience, music ────────────── what it sounds like, the loop join, sounds that stand out, mood
+ ├─ must fit a picture ────────────── ★ hub-video-understanding: a video with its sound
+ ├─ nothing may be sent out ───────── marked as not reviewed, you get files to listen to
  │
  ├─ sounds wrong ──────────────────── fixed by editing ↩, or made again within the request
  └─ accepted ──────────────────────── WAV (master, for editing) + OGG (small copy for web and similar builds) and playback information
@@ -248,9 +260,10 @@ The same skill uses different tools depending on the model that handles your req
 | `hub-imagegen` | own tool | own tool | **Hub** → OpenAI |
 | `hub-soundgen` | own Sound plugin, otherwise Hub | **Hub** → OpenAI Sound | **Hub** → OpenAI Sound |
 | `hub-video-understanding` | own tool | own tool | **Hub** → GPT |
+| `hub-audio-understanding` | native listening if available, otherwise Hub | native listening if available, otherwise Hub | native listening if available, otherwise Hub |
 | `hub-videogen` | **Hub** → Muse, otherwise Grok | **Hub** → Muse, otherwise Grok | **Hub** → Muse, otherwise Grok |
 
-Checked on 2026-12-29 against the skill documents of Hub 0.18.1. The Hub skills own these choices, so they can change with the Hub version.
+Hub uses GPT by default for standalone audio and Gemini on request. Each Hub skill owns its routing rules, which may change with the version.
 
 ## Documentation
 

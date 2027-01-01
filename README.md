@@ -47,17 +47,19 @@ LLM은 제공된 이미지를 쓰거나 `hub-imagegen` 스킬로 참조를 준�
  ├─ game-audio ──────────────────── game-audio-auto
  │
  │  스킬이 일을 맡기는 곳
- ├─ comfy-bridge ────────────────── 내 GPU 서버의 AI 모델. 3d-assets가 씀
+ ├─ comfy-bridge ────────────────── 내 GPU 서버의 AI 모델. 3d-assets와 game-audio가 씀
  │   └ SSH 또는 같은 PC ─────────── Comfy3D 게이트웨이 → ComfyUI
  │       ├ 모델 생성 ────────────── TRELLIS.2, Pixal3D
  │       ├ 리깅 ─────────────────── SkinTokens
  │       ├ 부품 나누기 ──────────── GeoSAM2, 형태 분리
- │       └ 사람 동작 ────────────── GEM-X, Kimodo, 동작 잇기
+ │       ├ 사람 동작 ────────────── GEM-X, Kimodo, 동작 잇기
+ │       └ 목소리 ("로컬로") ────── ZONOS3-Small
  │
  ├─ AI Account Hub ──────────────── 내 계정의 외부 AI 서비스. 세 스킬이 함께 씀
  │   ├ ★ hub-imagegen ───────────── 이미지 만들기, 수정: OpenAI, Gemini
  │   ├ ★ hub-videogen ───────────── 참고 영상 만들기: Muse, Grok
  │   ├ ★ hub-video-understanding ── 영상 분석: GPT
+ │   ├ ★ hub-audio-understanding ── 소리 파일 청취·비교 (기본 GPT, 요청 시 Gemini)
  │   └ ★ hub-soundgen ───────────── 효과음, 환경음, 연주곡: OpenAI Sound
  │
  ├─ API 직접 호출 ───────────────── game-audio: ElevenLabs, Gemini TTS / 3d-assets: "Tripo로"
@@ -70,10 +72,10 @@ LLM은 제공된 이미지를 쓰거나 `hub-imagegen` 스킬로 참조를 준�
 | --- | --- | --- |
 | **3d-asset-auto** (이 저장소) | `3d-assets`, `game-vfx` 스킬과 Blender 실행 도구 | |
 | [game-audio-auto](https://github.com/NA-DEGEN-GIRL/game-audio-auto) | `game-audio` 스킬, 목소리와 노래 생성, 소리 편집 | 효과음·환경음·연주곡은 `hub-soundgen`만으로 만들 수 있음 |
-| [comfy-bridge](https://github.com/NA-DEGEN-GIRL/comfy-bridge) | 모델 생성, 리깅, 부품 나누기, 사람 동작을 내 GPU 서버에 맡기고 결과를 받음 | 이 네 가지를 로컬 AI로 할 수 없음. 코드로 만들기, 가져오기, Blender 편집, “Tripo로”는 가능 |
-| [ai-account-hub](https://github.com/NA-DEGEN-GIRL/ai-account-hub) | ★ 스킬 네 개와 여러 AI 계정 연결 | 세션의 자체 이미지·영상·소리 도구를 쓰거나 자료를 직접 제공 |
+| [comfy-bridge](https://github.com/NA-DEGEN-GIRL/comfy-bridge) | 모델 생성, 리깅, 부품 나누기, 사람 동작, 로컬 목소리를 내 GPU 서버에 맡기고 결과를 받음 | 이 다섯 가지를 로컬 AI로 할 수 없음. 코드로 만들기, 가져오기, Blender 편집, “Tripo로”와 ElevenLabs·Gemini 목소리는 가능 |
+| [ai-account-hub](https://github.com/NA-DEGEN-GIRL/ai-account-hub) | 위의 ★ 스킬과 여러 AI 계정 연결 | 세션의 자체 이미지·영상·소리 도구를 쓰거나 자료를 직접 제공 |
 
-`comfy-bridge` 저장소에는 작업을 보내는 프로그램만 있습니다. **호환되는 Comfy3D 게이트웨이와 AI 모델은 따로 준비해야 하며**, 일반 ComfyUI에는 바로 연결되지 않습니다. 필요한 조건은 [comfy-bridge 안내](https://github.com/NA-DEGEN-GIRL/comfy-bridge#readme)에 있습니다.
+`comfy-bridge` 저장소에는 작업을 보내는 프로그램만 있습니다. **호환되는 Comfy3D 게이트웨이와 AI 모델은 따로 준비해야 하며**, 일반 ComfyUI에는 바로 연결되지 않습니다. 필요한 조건은 [comfy-bridge 안내](https://github.com/NA-DEGEN-GIRL/comfy-bridge#readme)에 있습니다. 로컬 목소리는 1.17.0 이상에서만 되며, 2027-01-01 현재 공개된 버전은 1.13.0이라 아직 쓸 수 없습니다. 나머지 네 가지는 1.13.0으로 됩니다.
 
 ### 3D 모델: `3d-assets`
 
@@ -200,7 +202,8 @@ LLM은 제공된 이미지를 쓰거나 `hub-imagegen` 스킬로 참조를 준�
  │   ├ 효과음, 환경음 ──────── ★ hub-soundgen (기본): 사건마다 파일 하나
  │   ├ 대사, "ElevenLabs로" ── game-audio
  │   ├ "소리는 알아서" ─────── 소리마다 LLM이 도구를 직접 고름
- │   └ 맞추기 ──────────────── 첫 소리와 가장 큰 순간을 재서 배치 → 소리 넣어 다시 확인 ↩
+ │   ├ 후보 선택·타격감 확인 ── 필요할 때 ★ hub-audio-understanding으로 청취
+ │   └ 화면과 맞추기 ───────── 시작과 피크를 재서 배치 → 소리를 켠 영상으로 확인 ↩
  └─ 합격 ───────────────────── 효과 파일과 원본, 사건 시각, 소리 전달
 ```
 
@@ -218,10 +221,11 @@ LLM은 제공된 이미지를 쓰거나 `hub-imagegen` 스킬로 참조를 준�
  ├─ 효과음, 환경음 ─────────── ★ hub-soundgen (기본) / "ElevenLabs로"
  ├─ 배경음악 (연주곡) ──────── ★ hub-soundgen (기본, 180초까지) / "ElevenLabs로"
  ├─ 가사가 있는 노래 ───────── ElevenLabs Music (기본): 받은 가사 그대로, 없으면 LLM이 씀
- ├─ 대사, 내레이션 ─────────── ElevenLabs v4 (기본) / "Gemini로"
+ ├─ 대사, 내레이션 ─────────── ElevenLabs v4 (기본) / "Gemini로" / "로컬로"
  │   ├ 이름 있는 캐릭터 ────── 설명대로 목소리 후보 3개 → 하나를 골라 저장하고 계속 씀
  │   ├ 행인, 내레이션 ──────── 공개 목소리 중 그 언어의 원어민
- │   └ 외침처럼 격한 대사 ──── 누구에게 어떤 순간에 하는 말인지 정함 → 3번 만들어 하나를 전달
+ │   ├ 외침처럼 격한 대사 ──── 누구에게 어떤 순간에 하는 말인지 정함 → 3번 만들어 문제 있는 것을 빼고 하나를 전달
+ │   └ "로컬로" ────────────── comfy-bridge → 내 GPU 서버의 ZONOS3. 단역용, 사투리는 그 사투리로 말한 녹음이 필요
  │
  │  고르는 방식을 바꾸는 말
  ├─ "알아서" ───────────────── 소리마다 LLM이 직접 고름 → 무엇을 왜 골랐는지 알려 줌
@@ -233,7 +237,15 @@ LLM은 제공된 이미지를 쓰거나 `hub-imagegen` 스킬로 참조를 준�
 [편집] 자르기 · 음량 · 페이드 · 루프 → 새 버전 저장, 원본은 보관   ◀── ↩ 는 여기로 돌아옴
  │
  ▼
-[검토] 수치 측정 + 들을 수 있으면 직접 청취
+[검토] 수치 측정 → 전달하기 전에 실제로 들어 봄
+ │
+ ├─ 직접 들을 수 있음 ──────── 세션이 들음
+ ├─ 직접 못 들음 ───────────── ★ hub-audio-understanding: 듣는 AI에게 여러 파일을 한 번에 맡김
+ │   ├ 대사 ────────────────── 대본 없이 감정 확인 → 대본과 비교 → 의심되는 단어만 다시
+ │   ├ 효과음 ──────────────── 무슨 소리로 들리는지, 잘린 곳과 잡음, 빠진 단계
+ │   └ 배경음, 음악 ────────── 무슨 소리로 들리는지, 루프 이음매, 튀는 소리, 분위기
+ ├─ 화면과 맞춰야 함 ───────── ★ hub-video-understanding: 소리를 켠 영상으로 확인
+ ├─ 외부로 못 보냄 ─────────── 검토 안 함으로 표시하고, 사용자가 들을 파일을 전달
  │
  ├─ 어색함 ─────────────────── 편집으로 고치거나 ↩ 요청한 범위 안에서 다시 만듦
  └─ 합격 ───────────────────── WAV(원본, 편집용) + OGG(웹 등 용량이 중요한 게임용)와 재생 정보 전달
@@ -248,9 +260,10 @@ LLM은 제공된 이미지를 쓰거나 `hub-imagegen` 스킬로 참조를 준�
 | `hub-imagegen` | 자체 도구 | 자체 도구 | **Hub** → OpenAI |
 | `hub-soundgen` | 자체 Sound 플러그인, 안 되면 Hub | **Hub** → OpenAI Sound | **Hub** → OpenAI Sound |
 | `hub-video-understanding` | 자체 도구 | 자체 도구 | **Hub** → GPT |
+| `hub-audio-understanding` | 가능한 경우 자체 청취, 그 외 Hub | 가능한 경우 자체 청취, 그 외 Hub | 가능한 경우 자체 청취, 그 외 Hub |
 | `hub-videogen` | **Hub** → Muse, 안 되면 Grok | **Hub** → Muse, 안 되면 Grok | **Hub** → Muse, 안 되면 Grok |
 
-2026-12-29에 Hub 0.18.1의 스킬 문서로 확인한 내용입니다. 선택 규칙은 Hub 스킬이 정하므로 Hub 버전에 따라 바뀔 수 있습니다.
+소리 파일 청취에 Hub를 쓰면 기본은 GPT이고 요청하면 Gemini를 씁니다. 선택 규칙은 각 Hub 스킬이 정하므로 버전에 따라 바뀔 수 있습니다.
 
 ## 문서
 
